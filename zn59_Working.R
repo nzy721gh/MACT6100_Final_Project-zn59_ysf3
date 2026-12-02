@@ -1,5 +1,11 @@
 ###zn59_Working
 
+## Load the packages
+
+library(tidyverse)
+library(ggplot2)
+
+## Inputting Dataset
 
 insurance <- read.csv(
   "Dataset of motor insurance portfolio.csv",
@@ -9,4 +15,6 @@ insurance <- read.csv(
 
 
 head(insurance)
+
+## EDA Part 2
 
