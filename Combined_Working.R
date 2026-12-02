@@ -57,3 +57,4 @@ ggplot(status_data,
   theme_minimal()
 
 ###EDA Part 2 - 
+a
