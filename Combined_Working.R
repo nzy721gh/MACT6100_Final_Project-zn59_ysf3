@@ -80,4 +80,7 @@ ggplot(status_data,
   ) +
   theme_minimal()
 
-###EDA Part 2 - 
+# Visualise Variable
+# Policy Holder Factors
+# Vehicle Factors
+
