@@ -411,3 +411,147 @@ print(glm_confidence_intervals)
 # This suggests unstable estimates, potentially due to small numbers of observations in certain categories. These results should therefore be interpreted with caution.
 # Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships.
 
+## Model 1, GLM predictions
+```{r}
+# Identify predictors used in the GLM
+
+glm_predictors <- setdiff(names(glm_train_clean), "policy_status")
+
+# Prepare the test dataset
+
+glm_test <- test_data %>%
+  select(policy_status, all_of(glm_predictors))
+
+# Explicitly convert character predictors into factors
+# using the levels from the training dataset
+
+for (v in glm_predictors) {
+
+  if (is.character(glm_train_clean[[v]]) ||
+      is.factor(glm_train_clean[[v]])) {
+
+    train_levels <- unique(as.character(glm_train_clean[[v]]))
+    test_values <- as.character(glm_test[[v]])
+
+    # Replace categories not observed during training
+    test_values[
+      !is.na(test_values) & !test_values %in% train_levels
+    ] <- NA
+
+    glm_test[[v]] <- factor(
+      test_values,
+      levels = train_levels
+    )
+  }
+}
+
+# Set the outcome factor levels
+
+glm_test$policy_status <- factor(
+  glm_test$policy_status,
+  levels = c("A", "C")
+)
+
+# Remove observations with missing predictors
+
+complete_rows <- complete.cases(
+  glm_test[, glm_predictors, drop = FALSE]
+)
+
+glm_test_eval <- glm_test[complete_rows, ]
+
+# Check the number of usable observations
+
+cat("Original test observations:", nrow(glm_test), "\n")
+cat("Usable test observations:", nrow(glm_test_eval), "\n")
+cat("Excluded observations:", sum(!complete_rows), "\n")
+
+if (nrow(glm_test_eval) == 0) {
+  stop("No usable test observations available.")
+}
+
+# Generate cancellation probabilities
+
+glm_prob <- predict(
+  glm_model,
+  newdata = glm_test_eval,
+  type = "response"
+)
+
+# Classify predictions using a 0.5 threshold
+
+glm_pred <- ifelse(glm_prob >= 0.5, "C", "A")
+
+glm_pred <- factor(
+  glm_pred,
+  levels = c("A", "C")
+)
+
+# Combine actual and predicted outcomes
+
+glm_results <- data.frame(
+  Actual = glm_test_eval$policy_status,
+  Predicted = glm_pred,
+  Probability = glm_prob
+)
+
+# Display predictions
+
+head(glm_results)
+```
+# Interpretation of GLM Predictions:
+# The fitted GLM was used to estimate the probability of policy cancellation for each observation in the 2024 testing dataset.
+# Predicted probabilities were converted into classifications using a threshold of 0.5. Observations with probabilities equal to or above 0.5 were classified as cancelled, while those below 0.5 were classified as active.
+# A total of 167,180 observations were available for prediction out of the original 168,133 test observations. The remaining 953 observations were excluded because of missing predictor values after matching the factor levels with the training data.
+# The predicted classifications can now be compared with the actual policy statuses to evaluate the predictive performance of the GLM.
+
+## Model 1, evaluating the model
+
+```{r}
+# Create the confusion matrix.
+glm_confusion <- table(
+  Actual = glm_results$Actual,
+  Predicted = glm_results$Predicted
+)
+
+print(glm_confusion)
+
+# Calculate accuracy.
+glm_accuracy <- mean(
+  glm_results$Actual == glm_results$Predicted
+)
+
+# Calculate sensitivity (correctly identified cancellations).
+glm_sensitivity <- glm_confusion["C", "C"] /
+  sum(glm_confusion["C", ])
+
+# Calculate specificity (correctly identified active policies).
+glm_specificity <- glm_confusion["A", "A"] /
+  sum(glm_confusion["A", ])
+
+# Calculate precision.
+glm_precision <- glm_confusion["C", "C"] /
+  sum(glm_confusion[, "C"])
+
+# Calculate F1-score.
+glm_f1 <- 2 * glm_precision * glm_sensitivity /
+  (glm_precision + glm_sensitivity)
+
+# Create the performance summary.
+glm_metrics <- data.frame(
+  Model = "Logistic Regression",
+  Accuracy = glm_accuracy,
+  Sensitivity = glm_sensitivity,
+  Specificity = glm_specificity,
+  Precision = glm_precision,
+  F1_Score = glm_f1
+)
+
+print(glm_metrics)
+```
+# Confusion matrix: Explain what the correctly and incorrectly classified active and cancelled policies represent.
+# Accuracy (87.62%): Explain why this appears high, but may be misleading given the class imbalance.
+# Sensitivity (0.64%): Highlight that the model detects very few actual cancellations.
+# Specificity (99.89%): Explain that it identifies active policies very accurately.
+# Precision (45.83%): Explain what proportion of policies predicted as cancelled were actually cancelled.
+# F1-score (1.26%): Explain that the low score reflects the poor balance between precision and sensitivity.
