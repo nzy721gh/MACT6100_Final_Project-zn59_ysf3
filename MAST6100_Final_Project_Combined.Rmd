@@ -383,8 +383,8 @@ glm_model <- glm(
 summary(glm_model)
 ```
 
-
-```{r glm-odds-ratios}
+## Model 1, Interpreting coefficients using odds ratios
+```{r}
 # Convert estimated coefficients into odds ratios.
 glm_odds_ratios <- exp(coef(glm_model))
 
@@ -410,3 +410,4 @@ print(glm_confidence_intervals)
 # Some vehicle brand categories have extremely wide confidence intervals.
 # This suggests unstable estimates, potentially due to small numbers of observations in certain categories. These results should therefore be interpreted with caution.
 # Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships.
+
