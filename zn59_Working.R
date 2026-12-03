@@ -78,3 +78,35 @@ category_plots <- list(
 )
 
 wrap_plots(category_plots, ncol = 2)
+
+
+
+
+
+## Test Train
+set.seed(seed)
+
+# Remove the ID column and make the outcome a factor
+model_data <- insurance %>%
+  select(-insured_id) %>%
+  mutate(
+    policy_status = factor(policy_status),
+    year = as.numeric(year)
+  )
+
+# Hold out 2022 and 2023
+test_years <- c(2022, 2023)
+
+train_data <- model_data %>%
+  filter(!year %in% test_years, !is.na(year))
+
+test_data <- model_data %>%
+  filter(year %in% test_years, !is.na(year))
+
+# Check the split and status balance
+table(train_data$year)
+table(test_data$year)
+table(train_data$policy_status)
+table(test_data$policy_status)
+
+
