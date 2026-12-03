@@ -81,6 +81,8 @@ ggplot(status_data,
   theme_minimal()
 
 # Visualise Variable
-# Policy Holder Factors
-# Vehicle Factors
+# Categorical Factors
+
+
+# Numerical Factors
 

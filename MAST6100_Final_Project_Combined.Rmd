@@ -1,0 +1,128 @@
+---
+title: "MAST6100_Final_Project_Combined"
+author: "zn59/ysf3"
+date: "2026-12-03"
+output: word_document
+---
+
+## Library Used
+```{r }
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+library(patchwork)
+```
+
+## Calling Data
+```{r}
+insurance <- read.csv(
+  "Dataset of motor insurance portfolio.csv",
+  sep = ";",
+  header = TRUE
+)
+
+head(insurance)
+
+# Simplifying Insurance Data
+
+# We linked consecutive records using insured_id and year to predict next-year cancellation from prior-year information. 
+# We replaced the coverage-level claims and cost columns with claim_flag for any claim activity and total_incurred for 
+# the total claim cost.
+
+insurance <- insurance %>%
+  mutate(
+    claim_flag = as.integer(
+      if_any(matches("_(claims|incurred)$"), ~ .x > 0)
+    )
+  )
+
+insurance <- insurance %>%
+  select(
+    insured_id, year, policy_status,
+    policy_type, business_type, payment_frequency, bonus_score,
+    driver_age, vehicle_age, fuel_type, vehicle_value, seats,
+    power_to_weight_ratio, vehicle_brand, municipality_type,
+    circulation_area, claim_flag, total_incurred, total_premium
+  )
+```
+
+## EDA
+```{r }
+# Initial inspection
+
+dim(insurance)
+names(insurance)
+str(insurance)
+head(insurance)
+
+# Summary statistics
+
+summary(insurance)
+
+# Check for missing values
+
+colSums(is.na(insurance))
+
+# Check duplicated observations
+
+sum(duplicated(insurance))
+
+# Examine the response variable
+
+table(insurance$policy_status)
+prop.table(table(insurance$policy_status))
+
+# Visualise the policy status
+
+status_data <- as.data.frame(
+  table(insurance$policy_status)
+)
+
+ggplot(status_data,
+       aes(x = Var1, y = Freq, fill = Var1)) +
+  geom_col() +
+  labs(
+    title = "Distribution of Motor Insurance Policy Status",
+    x = "Policy Status",
+    y = "Number of Policies"
+  ) +
+  theme_minimal()
+```
+
+## EDA - Relationship Between Each Factor
+```{r}
+
+# Categorical variables: show the status percentages within each category
+plot_category <- function(variable, plot_title) {
+  insurance %>%
+    filter(!is.na(.data[[variable]]), !is.na(policy_status)) %>%
+    ggplot(aes(x = .data[[variable]], fill = factor(policy_status))) +
+    geom_bar(position = "fill") +
+    coord_flip() +
+    scale_y_continuous(labels = scales::label_percent()) +
+    labs(
+      title = plot_title,
+      x = NULL,
+      y = "Percentage",
+      fill = "Policy status"
+    ) +
+    theme_minimal()
+}
+
+category_plots <- list(
+  plot_category("year", "Policy status by year"),
+  plot_category("policy_type", "Policy status by policy type"),
+  plot_category("business_type", "Policy status by business type"),
+  plot_category("payment_frequency", "Policy status by payment frequency"),
+  plot_category("bonus_score", "Policy status by bonus score"),
+  plot_category("fuel_type", "Policy status by fuel type"),
+  plot_category("vehicle_brand", "Policy status by vehicle brand"),
+  plot_category("municipality_type", "Policy status by municipality type"),
+  plot_category("circulation_area", "Policy status by circulation area"),
+  plot_category("claim_flag", "Policy status by claim flag")
+)
+
+wrap_plots(category_plots, ncol = 2)
+```
+
+
