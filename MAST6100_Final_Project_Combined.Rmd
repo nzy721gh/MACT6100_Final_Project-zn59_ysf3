@@ -382,3 +382,31 @@ glm_model <- glm(
 
 summary(glm_model)
 ```
+
+
+```{r glm-odds-ratios}
+# Convert estimated coefficients into odds ratios.
+glm_odds_ratios <- exp(coef(glm_model))
+
+print(glm_odds_ratios)
+
+# Calculate faster approximate 95% confidence intervals.
+glm_ci <- confint.default(glm_model)
+
+glm_confidence_intervals <- exp(glm_ci)
+
+print(glm_confidence_intervals)
+```
+# Interpretation of GLM Odds Ratios:
+# The odds ratios indicate how each explanatory variable is associated with the odds of policy cancellation, holding the other variables constant.
+# Business type P has an odds ratio of approximately 2.78, indicating higher cancellation odds compared with the reference business type.
+# Quarterly and semi-annual payment frequencies have odds ratios of approximately 3.35 and 1.55, respectively. This suggests higher cancellation odds compared with annual payment frequency.
+# Bonus scores G and N have odds ratios of approximately 0.40 and 0.63.
+# These values indicate lower cancellation odds compared with the reference bonus-score category.
+# Driver age and vehicle age have odds ratios slightly below 1.
+# This suggests that an increase of one year in either variable is associated with a small decrease in the odds of cancellation.
+# The confidence intervals indicate that several predictors have statistically significant associations with cancellation. For example, the intervals for business type P, payment frequency Q and S, and bonus scores G and N do not contain 1.
+# However, the confidence intervals for policy type TP and fuel type G contain 1, suggesting that these predictors are not statistically significant at the 5% level.
+# Some vehicle brand categories have extremely wide confidence intervals.
+# This suggests unstable estimates, potentially due to small numbers of observations in certain categories. These results should therefore be interpreted with caution.
+# Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships.
