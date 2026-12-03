@@ -11,6 +11,12 @@ library(tidyverse)
 library(ggplot2)
 library(dplyr)
 library(patchwork)
+library(tidymodels)
+```
+
+## User Defined Value
+```{r}
+seed<- 67
 ```
 
 ## Calling Data
@@ -45,6 +51,8 @@ insurance <- insurance %>%
     circulation_area, claim_flag, total_incurred, total_premium
   )
 ```
+
+
 
 ## EDA
 ```{r }
@@ -92,37 +100,70 @@ ggplot(status_data,
 ## EDA - Relationship Between Each Factor
 ```{r}
 
-# Categorical variables: show the status percentages within each category
-plot_category <- function(variable, plot_title) {
-  insurance %>%
+# Categorical Variable by Policy Status
+
+plot_category <- function(variable, title, top_n = NULL) {
+  plot_data <- insurance %>%
     filter(!is.na(.data[[variable]]), !is.na(policy_status)) %>%
-    ggplot(aes(x = .data[[variable]], fill = factor(policy_status))) +
+    mutate(category = as.factor(.data[[variable]]))
+
+  if (!is.null(top_n)) {
+    plot_data <- plot_data %>%
+      mutate(category = fct_lump_n(category, n = top_n))
+  }
+
+  ggplot(plot_data, aes(x = fct_infreq(category),
+                        fill = factor(policy_status))) +
     geom_bar(position = "fill") +
     coord_flip() +
     scale_y_continuous(labels = scales::label_percent()) +
-    labs(
-      title = plot_title,
-      x = NULL,
-      y = "Percentage",
-      fill = "Policy status"
-    ) +
-    theme_minimal()
+    labs(title = title, x = NULL, y = "Percentage",
+         fill = "Policy status") +
+    theme_minimal(base_size = 13) +
+    theme(legend.position = "bottom")
 }
 
-category_plots <- list(
-  plot_category("year", "Policy status by year"),
-  plot_category("policy_type", "Policy status by policy type"),
-  plot_category("business_type", "Policy status by business type"),
-  plot_category("payment_frequency", "Policy status by payment frequency"),
-  plot_category("bonus_score", "Policy status by bonus score"),
-  plot_category("fuel_type", "Policy status by fuel type"),
-  plot_category("vehicle_brand", "Policy status by vehicle brand"),
-  plot_category("municipality_type", "Policy status by municipality type"),
-  plot_category("circulation_area", "Policy status by circulation area"),
-  plot_category("claim_flag", "Policy status by claim flag")
-)
+print(plot_category("year", "Policy status by year"))
+print(plot_category("policy_type", "Policy status by policy type"))
+print(plot_category("business_type", "Policy status by business type"))
+print(plot_category("payment_frequency", "Policy status by payment frequency"))
+print(plot_category("bonus_score", "Policy status by bonus score"))
+print(plot_category("fuel_type", "Policy status by fuel type"))
+print(plot_category("vehicle_brand", "Policy status by vehicle brand", top_n = 10))
+print(plot_category("municipality_type", "Policy status by municipality type"))
+print(plot_category("circulation_area", "Policy status by circulation area"))
+print(plot_category("claim_flag", "Policy status by claim flag"))
 
-wrap_plots(category_plots, ncol = 2)
+
+# Numerical Variable by Policy Status
+
+```
+
+## Creating Train and Test Data
+```{r}
+set.seed(seed)
+
+# Remove the ID column and make the outcome a factor
+model_data <- insurance %>%
+  select(-insured_id) %>%
+  mutate(
+    policy_status = factor(policy_status),
+    year = as.numeric(year)
+  )
+
+# Hold out 2022 and 2023
+test_years <- c(2022, 2023)
+
+train_data <- model_data %>%
+  filter(!year %in% test_years, !is.na(year))
+
+test_data <- model_data %>%
+  filter(year %in% test_years, !is.na(year))
+
+# Check the split and status balance
+table(train_data$policy_status)
+table(test_data$policy_status)
+
 ```
 
 
