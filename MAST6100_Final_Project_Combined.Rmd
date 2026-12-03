@@ -274,3 +274,111 @@ correlation_results <- data.frame(
 
 print(correlation_results)
 ```
+
+## Model 1, GLM - Data Preparation
+```{r}
+# Create the GLM training dataset from train_data
+# Retain the response and selected explanatory variables
+
+glm_train <- train_data %>%
+  select(
+    policy_status,
+    policy_type,
+    business_type,
+    payment_frequency,
+    bonus_score,
+    driver_age,
+    vehicle_age,
+    fuel_type,
+    vehicle_value,
+    seats,
+    power_to_weight_ratio,
+    vehicle_brand,
+    municipality_type,
+    circulation_area
+  )
+
+# Remove observations with missing values in the selected variables
+
+glm_train <- na.omit(glm_train)
+
+# Set Active (A) as the reference category
+
+glm_train$policy_status <- factor(
+  glm_train$policy_status,
+  levels = c("A", "C")
+)
+
+# Remove unused factor levels
+
+glm_train <- droplevels(glm_train)
+
+# Check the resulting dataset
+
+cat("GLM training dataset dimensions:\n")
+print(dim(glm_train))
+
+cat("\nPolicy status distribution:\n")
+print(table(glm_train$policy_status))
+
+cat("\nMissing values:\n")
+print(sum(is.na(glm_train)))
+```
+
+## Model 1, Fitting the Logistic Regression Model
+
+```{r}
+# Ensure Active is the reference category
+
+glm_train <- glm_train %>%
+  mutate(
+    policy_status = factor(
+      policy_status,
+      levels = c("A", "C")
+    )
+  )
+
+# Identify categorical predictors with fewer than
+# two observed categories in the training dataset
+
+categorical_vars <- names(glm_train)[
+  sapply(glm_train, is.factor)
+]
+
+single_level_vars <- categorical_vars[
+  sapply(glm_train[categorical_vars], function(x) {
+    length(unique(na.omit(x))) < 2
+  })
+]
+
+# Display predictors that cannot be used
+
+cat("Factors with fewer than two observed levels:\n")
+print(single_level_vars)
+
+# Remove predictors with only one observed category
+# The response variable is retained
+
+glm_train_clean <- glm_train %>%
+  select(-all_of(setdiff(single_level_vars, "policy_status")))
+
+# Remove unused factor levels
+
+glm_train_clean <- glm_train_clean %>%
+  mutate(
+    across(where(is.factor), droplevels)
+  )
+
+# Fit the logistic regression model
+
+glm_model <- glm(
+  policy_status ~ .,
+  data = glm_train_clean,
+  family = binomial(link = "logit"),
+  na.action = na.omit
+)
+
+# Display model results
+
+summary(glm_model)
+```
