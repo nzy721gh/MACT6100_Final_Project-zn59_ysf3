@@ -138,6 +138,47 @@ print(plot_category("claim_flag", "Policy status by claim flag"))
 # Numerical Variable by Policy Status
 
 ```
+## EDA - Correlation between Variable and Status
+```{r}
+insurance_corr <- insurance %>%
+  filter(!is.na(policy_status)) %>%
+  mutate(status_binary = if_else(policy_status == "C", 1, 0))
+# Numerical Variables
+
+# Categorical Variables
+categorical_vars <- c(
+  "policy_type", "business_type", "payment_frequency",
+  "fuel_type", "vehicle_brand", "municipality_type",
+  "circulation_area", "claim_flag"
+)
+
+cramers_v <- function(variable) {
+  keep <- complete.cases(
+    insurance_corr[[variable]],
+    insurance_corr$policy_status
+  )
+
+  tab <- table(
+    insurance_corr[[variable]][keep],
+    insurance_corr$policy_status[keep]
+  )
+
+  if (min(dim(tab)) < 2) return(NA_real_)
+
+  chi_squared <- suppressWarnings(
+    chisq.test(tab, correct = FALSE)$statistic
+  )
+
+  sqrt(
+    as.numeric(chi_squared) /
+      (sum(tab) * min(nrow(tab) - 1, ncol(tab) - 1))
+  )
+}
+
+categorical_associations <- sapply(categorical_vars, cramers_v)
+
+sort(categorical_associations, decreasing = TRUE)
+```
 
 ## Creating Train and Test Data
 ```{r}
