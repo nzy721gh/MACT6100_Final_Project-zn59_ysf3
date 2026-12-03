@@ -207,4 +207,70 @@ table(test_data$policy_status)
 
 ```
 
+## Numeric variables: Pearson correlation with status
+```{r}
+numeric_vars <- c(
+  "year",
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio",
+  "total_incurred",
+  "total_premium"
+)
 
+required_vars <- c(numeric_vars, "status_binary")
+
+missing_vars <- setdiff(required_vars, names(insurance_corr))
+
+if (length(missing_vars) > 0) {
+  stop(paste("Missing columns:", paste(missing_vars, collapse = ", ")))
+}
+
+insurance_corr[numeric_vars] <- lapply(
+  insurance_corr[numeric_vars],
+  function(x) as.numeric(as.character(x))
+)
+
+print(table(insurance_corr$status_binary, useNA = "ifany"))
+
+numeric_correlations <- sapply(
+  numeric_vars,
+  function(variable) {
+
+    x <- insurance_corr[[variable]]
+    y <- insurance_corr$status_binary
+
+    valid_data <- complete.cases(x, y)
+
+    if (sum(valid_data) < 2 ||
+        length(unique(x[valid_data])) < 2 ||
+        length(unique(y[valid_data])) < 2) {
+      return(NA_real_)
+    }
+
+    cor(
+      x[valid_data],
+      y[valid_data],
+      method = "pearson"
+    )
+  }
+)
+
+numeric_correlations <- sort(
+  numeric_correlations,
+  decreasing = TRUE,
+  na.last = TRUE
+)
+
+print(numeric_correlations)
+
+correlation_results <- data.frame(
+  Variable = names(numeric_correlations),
+  Correlation = as.numeric(numeric_correlations)
+)
+
+print(correlation_results)
+```
