@@ -110,3 +110,4 @@ table(train_data$policy_status)
 table(test_data$policy_status)
 
 
+

@@ -555,3 +555,171 @@ print(glm_metrics)
 # Specificity (99.89%): Explain that it identifies active policies very accurately.
 # Precision (45.83%): Explain what proportion of policies predicted as cancelled were actually cancelled.
 # F1-score (1.26%): Explain that the low score reflects the poor balance between precision and sensitivity.
+
+## Model 2 - LDA
+```{r}
+# Model Preparation
+
+# Select the response and explanatory variables
+lda_train <- train_data %>%
+  select(
+    policy_status,
+    policy_type,
+    business_type,
+    payment_frequency,
+    bonus_score,
+    driver_age,
+    vehicle_age,
+    fuel_type,
+    vehicle_value,
+    seats,
+    power_to_weight_ratio,
+    vehicle_brand,
+    municipality_type,
+    circulation_area
+  ) %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  ) %>%
+  na.omit() %>%
+  droplevels()
+
+cat("LDA training dataset dimensions:\n")
+print(dim(lda_train))
+
+cat("\nPolicy status distribution:\n")
+print(table(lda_train$policy_status))
+
+cat("\nMissing values:\n")
+print(sum(is.na(lda_train)))
+```
+
+```{r}
+# Identify factor predictors with fewer than two observed levels
+categorical_vars <- names(lda_train)[
+  sapply(lda_train, is.factor)
+]
+
+single_level_vars <- categorical_vars[
+  sapply(lda_train[categorical_vars], function(x) {
+    length(unique(na.omit(x))) < 2
+  })
+]
+
+# Keep the response and remove unusable factor predictors
+lda_train_clean <- lda_train %>%
+  select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
+  mutate(across(where(is.factor), droplevels))
+
+cat("Factor predictors removed because they have fewer than two levels:\n")
+print(setdiff(single_level_vars, "policy_status"))
+
+# Fit LDA
+lda_model <- MASS::lda(
+  policy_status ~ .,
+  data = lda_train_clean
+)
+
+# Display the fitted model
+print(lda_model)
+
+```
+
+
+```{r}
+# Identify predictors used by the fitted model
+lda_predictors <- setdiff(names(lda_train_clean), "policy_status")
+
+# Prepare the test dataset
+lda_test <- test_data %>%
+  select(policy_status, all_of(lda_predictors)) %>%
+  mutate(across(where(is.character), as.factor))
+
+# Match factor levels to those observed in training.
+# Unseen test categories are set to NA and excluded from evaluation.
+for (v in lda_predictors) {
+  if (is.factor(lda_train_clean[[v]])) {
+    train_levels <- levels(lda_train_clean[[v]])
+    test_values <- as.character(lda_test[[v]])
+
+    test_values[
+      !is.na(test_values) & !test_values %in% train_levels
+    ] <- NA
+
+    lda_test[[v]] <- factor(test_values, levels = train_levels)
+  }
+}
+
+lda_test$policy_status <- factor(
+  lda_test$policy_status,
+  levels = c("A", "C")
+)
+
+# Keep rows with complete predictor values
+complete_rows <- complete.cases(
+  lda_test[, lda_predictors, drop = FALSE]
+)
+
+lda_test_eval <- lda_test[complete_rows, ]
+
+cat("Original test observations:", nrow(lda_test), "\n")
+cat("Usable test observations:", nrow(lda_test_eval), "\n")
+cat("Excluded observations:", sum(!complete_rows), "\n")
+
+if (nrow(lda_test_eval) == 0) {
+  stop("No usable test observations available.")
+}
+
+# Predict classes and posterior probabilities
+lda_prediction <- predict(
+  lda_model,
+  newdata = lda_test_eval
+)
+
+lda_results <- data.frame(
+  Actual = lda_test_eval$policy_status,
+  Predicted = lda_prediction$class,
+  Probability_C = lda_prediction$posterior[, "C"]
+)
+
+head(lda_results)
+```
+
+
+```{r}
+# Create the confusion matrix, retaining both status levels
+lda_confusion <- table(
+  Actual = factor(lda_results$Actual, levels = c("A", "C")),
+  Predicted = factor(lda_results$Predicted, levels = c("A", "C"))
+)
+
+print(lda_confusion)
+
+# Calculate performance metrics
+lda_accuracy <- mean(lda_results$Actual == lda_results$Predicted)
+
+lda_sensitivity <- lda_confusion["C", "C"] /
+  sum(lda_confusion["C", ])
+
+lda_specificity <- lda_confusion["A", "A"] /
+  sum(lda_confusion["A", ])
+
+lda_precision <- lda_confusion["C", "C"] /
+  sum(lda_confusion[, "C"])
+
+lda_f1 <- 2 * lda_precision * lda_sensitivity /
+  (lda_precision + lda_sensitivity)
+
+lda_metrics <- data.frame(
+  Model = "Linear Discriminant Analysis",
+  Accuracy = lda_accuracy,
+  Sensitivity = lda_sensitivity,
+  Specificity = lda_specificity,
+  Precision = lda_precision,
+  F1_Score = lda_f1
+)
+
+print(lda_metrics)
+
+```
