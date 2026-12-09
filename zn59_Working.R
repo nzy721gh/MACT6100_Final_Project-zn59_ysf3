@@ -1,5 +1,6 @@
 ###zn59_Working
 
+
 ## Load the packages
 
 library(tidyverse)
@@ -43,6 +44,132 @@ insurance <- insurance %>%
 names(insurance)
 
 head(insurance)
+##
+set.seed(seed)
+
+# Remove the ID column and make the outcome a factor
+model_data <- insurance %>%
+  dplyr::select(-insured_id) %>%
+  mutate(
+    policy_status = factor(policy_status),
+    year = as.numeric(year)
+  )
+
+# Hold out 2022 and 2023
+test_years <- c(2022, 2023)
+
+train_data <- model_data %>%
+  filter(!year %in% test_years, !is.na(year))
+
+test_data <- model_data %>%
+  filter(year %in% test_years, !is.na(year))
+
+# Check the split and status balance
+table(train_data$policy_status)
+table(test_data$policy_status)
+
+# Use the same predictors for all models
+predictors <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "fuel_type",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
+)
+
+# Keep only the response and selected predictors; remove incomplete rows
+model_train <- train_data %>%
+  dplyr::select(policy_status, all_of(predictors)) %>%
+  na.omit()
+
+model_test <- test_data %>%
+  dplyr::select(policy_status, all_of(predictors)) %>%
+  na.omit()
+
+# Make sure response classes have the same order in both datasets
+model_train$policy_status <- factor(
+  model_train$policy_status,
+  levels = c("A", "C")
+)
+
+model_test$policy_status <- factor(
+  model_test$policy_status,
+  levels = c("A", "C")
+)
+
+# Drop unused factor levels in training data, then align test factor levels
+model_train <- droplevels(model_train)
+
+for (variable in predictors) {
+  if (is.factor(model_train[[variable]])) {
+    model_test[[variable]] <- factor(
+      model_test[[variable]],
+      levels = levels(model_train[[variable]])
+    )
+  }
+}
+
+# Remove test rows with factor values not seen in training
+model_test <- na.omit(model_test)
+
+# Formula shared by formula-based models
+model_formula <- as.formula(
+  paste("policy_status ~", paste(predictors, collapse = " + "))
+)
+
+# Use "C" as the event class for evaluation
+control <- trainControl(
+  method = "none",
+  classProbs = TRUE
+)
+
+evaluate_model <- function(actual, predicted, probabilities = NULL) {
+  predicted <- factor(predicted, levels = c("A", "C"))
+  
+  cm <- confusionMatrix(
+    data = predicted,
+    reference = actual,
+    positive = "C"
+  )
+  
+  print(cm)
+  
+  if (!is.null(probabilities)) {
+    roc_result <- roc(
+      response = actual,
+      predictor = probabilities[, "C"],
+      levels = c("A", "C"),
+      direction = "<"
+    )
+    
+    cat("ROC AUC:", as.numeric(auc(roc_result)), "\n")
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 ## Categorical Factor 

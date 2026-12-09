@@ -9,9 +9,22 @@ output: word_document
 ```{r }
 library(tidyverse)
 library(ggplot2)
-library(dplyr)
+
 library(patchwork)
+
+
+
+#library(dplyr)
+library(caret)
+library(MASS)
+library(e1071)
+library(class)
+library(rpart)
+library(randomForest)
+library(pROC)
 library(tidymodels)
+library(dplyr)
+library(klar)
 ```
 
 ## User Defined Value
@@ -43,7 +56,7 @@ insurance <- insurance %>%
   )
 
 insurance <- insurance %>%
-  select(
+ dplyr::select(
     insured_id, year, policy_status,
     policy_type, business_type, payment_frequency, bonus_score,
     driver_age, vehicle_age, fuel_type, vehicle_value, seats,
@@ -180,33 +193,6 @@ categorical_associations <- sapply(categorical_vars, cramers_v)
 sort(categorical_associations, decreasing = TRUE)
 ```
 
-## Creating Train and Test Data
-```{r}
-set.seed(seed)
-
-# Remove the ID column and make the outcome a factor
-model_data <- insurance %>%
-  select(-insured_id) %>%
-  mutate(
-    policy_status = factor(policy_status),
-    year = as.numeric(year)
-  )
-
-# Hold out 2022 and 2023
-test_years <- c(2022, 2023)
-
-train_data <- model_data %>%
-  filter(!year %in% test_years, !is.na(year))
-
-test_data <- model_data %>%
-  filter(year %in% test_years, !is.na(year))
-
-# Check the split and status balance
-table(train_data$policy_status)
-table(test_data$policy_status)
-
-```
-
 ## Numeric variables: Pearson correlation with status
 ```{r}
 numeric_vars <- c(
@@ -273,6 +259,33 @@ correlation_results <- data.frame(
 )
 
 print(correlation_results)
+```
+
+## Creating Train and Test Data
+```{r}
+set.seed(seed)
+
+# Remove the ID column and make the outcome a factor
+model_data <- insurance %>%
+  dplyr::select(-insured_id) %>%
+  mutate(
+    policy_status = factor(policy_status),
+    year = as.numeric(year)
+  )
+
+# Hold out 2022 and 2023
+test_years <- c(2022, 2023)
+
+train_data <- model_data %>%
+  filter(!year %in% test_years, !is.na(year))
+
+test_data <- model_data %>%
+  filter(year %in% test_years, !is.na(year))
+
+# Check the split and status balance
+table(train_data$policy_status)
+table(test_data$policy_status)
+
 ```
 
 ## Model 1, GLM - Data Preparation
@@ -722,4 +735,200 @@ lda_metrics <- data.frame(
 
 print(lda_metrics)
 
+```
+
+
+## Model 3 QDA
+# Model Preparation
+```{r}
+# Model 3 - Regularized QDA
+# Model Preparation
+
+qda_vars <- c(
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio"
+)
+
+qda_train <- train_data %>%
+  select(policy_status, all_of(qda_vars)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(qda_vars),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    )
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+cat("Policy status counts:\n")
+print(table(qda_train$policy_status))
+
+if (!all(c("A", "C") %in% qda_train$policy_status)) {
+  stop("train_data must contain observations for both A and C.")
+}
+
+# Remove predictors that could not be converted to numeric
+qda_vars <- qda_vars[
+  sapply(qda_train[qda_vars], function(x) !all(is.na(x)))
+]
+
+if (length(qda_vars) == 0) {
+  stop("None of the selected predictors could be converted to numeric.")
+}
+
+# Impute missing values with training medians
+qda_medians <- sapply(qda_train[qda_vars], median, na.rm = TRUE)
+
+for (v in qda_vars) {
+  qda_train[[v]][is.na(qda_train[[v]])] <- qda_medians[[v]]
+}
+
+# Remove predictors with no variation in the training data
+qda_vars <- qda_vars[
+  sapply(qda_train[qda_vars], function(x) sd(x) > 0)
+]
+
+if (length(qda_vars) == 0) {
+  stop("The selected predictors have no variation in the training data.")
+}
+
+# Standardize using training data
+qda_centers <- sapply(qda_train[qda_vars], mean)
+qda_scales <- sapply(qda_train[qda_vars], sd)
+
+qda_x_train <- scale(
+  as.matrix(qda_train[qda_vars]),
+  center = qda_centers,
+  scale = qda_scales
+)
+
+qda_group <- factor(qda_train$policy_status, levels = c("A", "C"))
+
+# Fit regularized QDA
+qda_model <- klaR::rda(
+  x = qda_x_train,
+  grouping = qda_group,
+  gamma = 0,
+  lambda = 0.1
+)
+
+print(qda_model)
+```
+# Testing
+```{r}
+# Prepare and standardize test data
+
+qda_test <- test_data %>%
+  select(policy_status, all_of(qda_vars)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(qda_vars),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    )
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+for (v in qda_vars) {
+  qda_test[[v]][is.na(qda_test[[v]])] <- qda_medians[[v]]
+}
+
+qda_x_test <- scale(
+  as.matrix(qda_test[qda_vars]),
+  center = qda_centers,
+  scale = qda_scales
+)
+
+qda_prediction <- predict(
+  qda_model,
+  newdata = qda_x_test
+)
+
+qda_results <- data.frame(
+  Actual = factor(qda_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(qda_prediction$class, levels = c("A", "C")),
+  Probability_C = qda_prediction$posterior[, "C"]
+)
+
+head(qda_results)
+# Confusion matrix and performance metrics
+
+qda_confusion <- table(
+  Actual = qda_results$Actual,
+  Predicted = qda_results$Predicted
+)
+
+print(qda_confusion)
+
+safe_divide <- function(numerator, denominator) {
+  if (denominator == 0) NA_real_ else numerator / denominator
+}
+
+qda_accuracy <- mean(qda_results$Actual == qda_results$Predicted)
+
+qda_sensitivity <- safe_divide(
+  qda_confusion["C", "C"],
+  sum(qda_confusion["C", ])
+)
+
+qda_specificity <- safe_divide(
+  qda_confusion["A", "A"],
+  sum(qda_confusion["A", ])
+)
+
+qda_precision <- safe_divide(
+  qda_confusion["C", "C"],
+  sum(qda_confusion[, "C"])
+)
+
+qda_f1 <- safe_divide(
+  2 * qda_precision * qda_sensitivity,
+  qda_precision + qda_sensitivity
+)
+
+qda_metrics <- data.frame(
+  Model = "Regularized Quadratic Discriminant Analysis",
+  Accuracy = qda_accuracy,
+  Sensitivity = qda_sensitivity,
+  Specificity = qda_specificity,
+  Precision = qda_precision,
+  F1_Score = qda_f1
+)
+
+print(qda_metrics)
+```
+
+##############DRART
+```{r}
+set.seed(123)
+
+glm_model <- glm(
+  model_formula,
+  data = train_data,
+  family = binomial
+)
+
+glm_probability <- predict(
+  glm_model,
+  newdata = test_data,
+  type = "response"
+)
+
+glm_prediction <- ifelse(glm_probability >= 0.5, "C", "A")
+glm_prediction <- factor(glm_prediction, levels = c("A", "C"))
+
+glm_probabilities <- cbind(
+  A = 1 - glm_probability,
+  C = glm_probability
+)
+
+evaluate_model(
+  model_test$policy_status,
+  glm_prediction,
+  glm_probabilities
+)
 ```
