@@ -9,7 +9,7 @@ output: word_document
 ```{r }
 library(tidyverse)
 library(ggplot2)
-
+library(class)
 library(patchwork)
 
 
