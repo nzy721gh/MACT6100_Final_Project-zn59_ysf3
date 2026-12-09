@@ -1249,3 +1249,209 @@ knn_metrics <- data.frame(
 
 print(knn_metrics)
 ```
+
+## Model 6, Decision Tree with Boosting Data Preparation
+```{r}
+# Select the same predictors used in GLM and LDA
+
+xgb_predictors <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "fuel_type",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
+)
+
+# Prepare training data
+
+xgb_train <- train_data %>%
+  dplyr::select(
+    policy_status,
+    dplyr::all_of(xgb_predictors)
+  ) %>%
+  na.omit()
+
+# Prepare testing data
+
+xgb_test <- test_data %>%
+  dplyr::select(
+    policy_status,
+    dplyr::all_of(xgb_predictors)
+  ) %>%
+  na.omit()
+
+# Convert categorical variables into factors
+
+xgb_train <- xgb_train %>%
+  mutate(across(where(is.character), as.factor))
+
+xgb_test <- xgb_test %>%
+  mutate(across(where(is.character), as.factor))
+
+# Match test factor levels to training data
+
+for (v in xgb_predictors) {
+  if (is.factor(xgb_train[[v]])) {
+
+    xgb_test[[v]] <- factor(
+      xgb_test[[v]],
+      levels = levels(xgb_train[[v]])
+    )
+  }
+}
+
+# Remove test observations with unseen categories
+
+xgb_test <- xgb_test %>%
+  filter(complete.cases(.))
+```
+
+## Model 6, Decision Tree with Boosting, Converting categorical variables to numerical variables
+```{r}
+# Combine datasets to ensure matching dummy variables
+
+xgb_combined <- bind_rows(xgb_train, xgb_test)
+
+# Create numerical predictor matrix
+
+xgb_matrix <- model.matrix(
+  ~ . - policy_status - 1,
+  data = xgb_combined
+)
+
+# Separate training and testing data
+
+n_train <- nrow(xgb_train)
+
+xgb_train_matrix <- xgb_matrix[
+  1:n_train, , drop = FALSE
+]
+
+xgb_test_matrix <- xgb_matrix[
+  (n_train + 1):nrow(xgb_matrix), , drop = FALSE
+]
+
+# Convert outcome into binary values
+# Active = 0, Cancelled = 1
+
+xgb_train_label <- as.integer(xgb_train$policy_status == "C")
+```
+
+## Model 6, Decision Tree with Boosting, Fitting the model
+```{r}
+set.seed(seed)
+
+# Sample training observations
+
+xgb_sample_size <- min(10000, nrow(xgb_train_matrix))
+
+xgb_sample <- sample(
+  seq_len(nrow(xgb_train_matrix)),
+  size = xgb_sample_size
+)
+
+# Create XGBoost training matrix
+
+dtrain <- xgb.DMatrix(
+  data = xgb_train_matrix[xgb_sample, , drop = FALSE],
+  label = xgb_train_label[xgb_sample]
+)
+
+# Fit a simple XGBoost model
+
+xgb_model <- xgb.train(
+  params = list(
+    objective = "binary:logistic",
+    eval_metric = "logloss",
+    max_depth = 3,
+    eta = 0.1
+  ),
+  data = dtrain,
+  nrounds = 50,
+  verbose = 0
+)
+```
+
+## Model 6, Decision Tree with Boosting, generating predictions
+```{r}
+# Predict cancellation probabilities
+
+xgb_prob <- predict(
+  xgb_model,
+  xgb_test_matrix
+)
+
+# Classify using a 0.5 threshold
+
+xgb_pred <- ifelse(
+  xgb_prob >= 0.5, "C", "A"
+)
+
+xgb_results <- data.frame(
+  Actual = factor(xgb_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(xgb_pred, levels = c("A", "C")),
+  Probability_C = xgb_prob
+)
+
+head(xgb_results)
+```
+
+## Model 6, Decision Tree with Boosting, evaluating the model
+```{r}
+# Confusion matrix
+
+xgb_confusion <- table(
+  Actual = xgb_results$Actual,
+  Predicted = xgb_results$Predicted
+)
+
+print(xgb_confusion)
+
+# Performance metrics
+
+xgb_accuracy <- mean(
+  xgb_results$Actual == xgb_results$Predicted
+)
+
+xgb_sensitivity <- xgb_confusion["C", "C"] /
+  sum(xgb_confusion["C", ])
+
+xgb_specificity <- xgb_confusion["A", "A"] /
+  sum(xgb_confusion["A", ])
+
+xgb_precision <- ifelse(
+  sum(xgb_confusion[, "C"]) == 0,
+  NA,
+  xgb_confusion["C", "C"] /
+    sum(xgb_confusion[, "C"])
+)
+
+xgb_f1 <- ifelse(
+  is.na(xgb_precision) ||
+    (xgb_precision + xgb_sensitivity) == 0,
+  NA,
+  2 * xgb_precision * xgb_sensitivity /
+    (xgb_precision + xgb_sensitivity)
+)
+
+# Performance summary
+
+xgb_metrics <- data.frame(
+  Model = "XGBoost",
+  Accuracy = xgb_accuracy,
+  Sensitivity = xgb_sensitivity,
+  Specificity = xgb_specificity,
+  Precision = xgb_precision,
+  F1_Score = xgb_f1
+)
+
+print(xgb_metrics)
+```
