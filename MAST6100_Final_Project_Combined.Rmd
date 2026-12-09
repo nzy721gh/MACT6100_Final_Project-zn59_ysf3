@@ -1663,3 +1663,182 @@ xgb_metrics <- data.frame(
 
 print(xgb_metrics)
 ```
+
+## Model 7, SVM Data Preparation
+```{r}
+# Select predictors for SVM
+
+svm_predictors <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "fuel_type",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
+)
+
+# Prepare training data
+
+svm_train <- train_data %>%
+  dplyr::select(
+    policy_status,
+    dplyr::all_of(svm_predictors)
+  ) %>%
+  na.omit() %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  )
+
+# Prepare testing data
+
+svm_test <- test_data %>%
+  dplyr::select(
+    policy_status,
+    dplyr::all_of(svm_predictors)
+  ) %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  )
+
+# Match factor levels with training data
+
+for (v in svm_predictors) {
+  if (is.factor(svm_train[[v]])) {
+
+    svm_test[[v]] <- factor(
+      svm_test[[v]],
+      levels = levels(svm_train[[v]])
+    )
+  }
+}
+
+# Remove missing and unseen categories
+
+svm_test <- svm_test %>%
+  filter(complete.cases(.))
+
+# Check dataset dimensions
+
+cat("SVM training observations:", nrow(svm_train), "\n")
+cat("SVM testing observations:", nrow(svm_test), "\n")
+```
+
+## Model 7, SVM fitting the model
+```{r}
+set.seed(seed)
+
+# Sample training observations
+
+svm_sample_size <- min(5000, nrow(svm_train))
+
+svm_sample <- sample(
+  seq_len(nrow(svm_train)),
+  size = svm_sample_size
+)
+
+svm_train_sample <- svm_train[svm_sample, ]
+
+# Fit a linear SVM model
+
+svm_model <- e1071::svm(
+  policy_status ~ .,
+  data = svm_train_sample,
+  kernel = "linear",
+  cost = 1,
+  scale = TRUE
+)
+
+# Display model
+
+print(svm_model)
+```
+
+## Model 7, SVM generating predictions
+```{r}
+# Predict policy status
+
+svm_pred <- predict(
+  svm_model,
+  newdata = svm_test
+)
+
+# Store actual and predicted outcomes
+
+svm_results <- data.frame(
+  Actual = factor(svm_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(svm_pred, levels = c("A", "C"))
+)
+
+# Display predictions
+
+head(svm_results)
+```
+
+## Model 7, SVM evaluating model
+```{r}
+# Create confusion matrix
+
+svm_confusion <- table(
+  Actual = svm_results$Actual,
+  Predicted = svm_results$Predicted
+)
+
+print(svm_confusion)
+
+# Calculate accuracy
+
+svm_accuracy <- mean(
+  svm_results$Actual == svm_results$Predicted
+)
+
+# Calculate sensitivity
+
+svm_sensitivity <- svm_confusion["C", "C"] /
+  sum(svm_confusion["C", ])
+
+# Calculate specificity
+
+svm_specificity <- svm_confusion["A", "A"] /
+  sum(svm_confusion["A", ])
+
+# Calculate precision
+
+svm_precision <- ifelse(
+  sum(svm_confusion[, "C"]) == 0,
+  NA,
+  svm_confusion["C", "C"] /
+    sum(svm_confusion[, "C"])
+)
+
+# Calculate F1-score
+
+svm_f1 <- ifelse(
+  is.na(svm_precision) ||
+    (svm_precision + svm_sensitivity) == 0,
+  NA,
+  2 * svm_precision * svm_sensitivity /
+    (svm_precision + svm_sensitivity)
+)
+
+# Create performance summary
+
+svm_metrics <- data.frame(
+  Model = "Support Vector Machine",
+  Accuracy = svm_accuracy,
+  Sensitivity = svm_sensitivity,
+  Specificity = svm_specificity,
+  Precision = svm_precision,
+  F1_Score = svm_f1
+)
+
+print(svm_metrics)
+```
