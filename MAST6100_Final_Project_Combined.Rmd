@@ -24,7 +24,7 @@ library(randomForest)
 library(pROC)
 library(tidymodels)
 library(dplyr)
-library(klar)
+library(klaR)
 ```
 
 ## User Defined Value
