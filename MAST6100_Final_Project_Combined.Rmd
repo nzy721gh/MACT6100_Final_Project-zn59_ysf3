@@ -902,36 +902,7 @@ qda_metrics <- data.frame(
 print(qda_metrics)
 ```
 
-##############DRART
-```{r}
-set.seed(123)
 
-glm_model <- glm(
-  model_formula,
-  data = train_data,
-  family = binomial
-)
-
-glm_probability <- predict(
-  glm_model,
-  newdata = test_data,
-  type = "response"
-)
-
-glm_prediction <- ifelse(glm_probability >= 0.5, "C", "A")
-glm_prediction <- factor(glm_prediction, levels = c("A", "C"))
-
-glm_probabilities <- cbind(
-  A = 1 - glm_probability,
-  C = glm_probability
-)
-
-evaluate_model(
-  model_test$policy_status,
-  glm_prediction,
-  glm_probabilities
-)
-```
 
 ## Model 4, KNN Data Preparation
 ```{r}
@@ -1248,6 +1219,243 @@ knn_metrics <- data.frame(
 )
 
 print(knn_metrics)
+```
+
+## Model 5 Random Forest
+```{r}
+# Model Preparation
+
+rf_numeric_vars <- c(
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio"
+)
+
+rf_categorical_vars <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
+  "fuel_type",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
+)
+
+rf_all_predictors <- c(rf_numeric_vars, rf_categorical_vars)
+
+rf_train <- train_data %>%
+  select(policy_status, all_of(rf_all_predictors)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(rf_numeric_vars),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    ),
+    across(
+      all_of(rf_categorical_vars),
+      ~ as.character(.x)
+    )
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+cat("Policy status distribution:\n")
+print(table(rf_train$policy_status))
+
+if (!all(c("A", "C") %in% rf_train$policy_status)) {
+  stop("Training data must contain observations for both A and C.")
+}
+
+# Remove predictors that are entirely missing
+rf_predictors <- rf_all_predictors[
+  !sapply(rf_train[rf_all_predictors], function(x) all(is.na(x)))
+]
+
+rf_numeric_vars <- intersect(rf_numeric_vars, rf_predictors)
+rf_categorical_vars <- intersect(rf_categorical_vars, rf_predictors)
+
+# Calculate training medians and most common categories
+rf_medians <- sapply(
+  rf_numeric_vars,
+  function(v) median(rf_train[[v]], na.rm = TRUE)
+)
+
+get_mode <- function(x) {
+  x <- x[!is.na(x)]
+
+  if (length(x) == 0) {
+    return(NA_character_)
+  }
+
+  names(sort(table(x), decreasing = TRUE))[1]
+}
+
+rf_modes <- lapply(
+  rf_categorical_vars,
+  function(v) get_mode(rf_train[[v]])
+)
+names(rf_modes) <- rf_categorical_vars
+
+# Fill missing predictor values
+for (v in rf_numeric_vars) {
+  rf_train[[v]][is.na(rf_train[[v]])] <- rf_medians[[v]]
+}
+
+for (v in rf_categorical_vars) {
+  values <- as.character(rf_train[[v]])
+  values[is.na(values)] <- rf_modes[[v]]
+  rf_train[[v]] <- values
+}
+
+# Store training factor levels for test data
+rf_levels <- lapply(
+  rf_train[rf_categorical_vars],
+  function(x) unique(as.character(x))
+)
+
+rf_train <- rf_train %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(all_of(rf_categorical_vars), as.factor)
+  )
+
+cat("\nRandom forest training dataset dimensions:\n")
+print(dim(rf_train))
+
+
+```
+# Fit the Random Forest model
+```{r}
+
+rf_model <- ranger::ranger(
+  policy_status ~ .,
+  data = rf_train,
+  num.trees = 500,
+  mtry = max(1, floor(sqrt(length(rf_predictors)))),
+  importance = "impurity",
+  probability = TRUE,
+  respect.unordered.factors = "order",
+  seed = 123
+)
+
+print(rf_model)
+
+# Display variable importance
+sort(rf_model$variable.importance, decreasing = TRUE)
+```
+
+# Test the Random Forest model 
+```{r}
+
+# Get the exact predictor names used by the fitted model
+rf_required <- rf_model$forest$independent.variable.names
+
+# Check that test_data contains all required predictors
+missing_vars <- setdiff(rf_required, names(test_data))
+
+if (length(missing_vars) > 0) {
+  stop(
+    "Missing test_data columns: ",
+    paste(missing_vars, collapse = ", ")
+  )
+}
+
+# Prepare test data
+rf_test <- test_data %>%
+  select(policy_status, all_of(rf_required)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(intersect(rf_numeric_vars, rf_required)),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    ),
+    across(
+      all_of(intersect(rf_categorical_vars, rf_required)),
+      ~ as.character(.x)
+    )
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+# Fill missing numeric values with training medians
+for (v in intersect(rf_numeric_vars, rf_required)) {
+  rf_test[[v]][is.na(rf_test[[v]])] <- rf_medians[[v]]
+}
+
+# Replace missing or unseen categories with the most common training category
+for (v in intersect(rf_categorical_vars, rf_required)) {
+  values <- as.character(rf_test[[v]])
+  unknown <- !is.na(values) & !values %in% rf_levels[[v]]
+  values[is.na(values) | unknown] <- rf_modes[[v]]
+
+  rf_test[[v]] <- factor(values, levels = rf_levels[[v]])
+}
+
+if (nrow(rf_test) == 0) {
+  stop("No test observations with policy status A or C were found.")
+}
+
+# Predict
+rf_newdata <- rf_test[, rf_required, drop = FALSE]
+rf_prediction <- predict(rf_model, data = rf_newdata)
+
+rf_predicted_class <- colnames(rf_prediction$predictions)[
+  max.col(rf_prediction$predictions)
+]
+
+rf_results <- data.frame(
+  Actual = factor(rf_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(rf_predicted_class, levels = c("A", "C")),
+  Probability_C = rf_prediction$predictions[, "C"]
+)
+
+# Confusion matrix
+rf_confusion <- table(
+  Actual = rf_results$Actual,
+  Predicted = rf_results$Predicted
+)
+
+print(rf_confusion)
+
+# Performance metrics
+safe_divide <- function(numerator, denominator) {
+  if (denominator == 0) NA_real_ else numerator / denominator
+}
+
+rf_accuracy <- mean(rf_results$Actual == rf_results$Predicted)
+
+rf_sensitivity <- safe_divide(
+  rf_confusion["C", "C"],
+  sum(rf_confusion["C", ])
+)
+
+rf_specificity <- safe_divide(
+  rf_confusion["A", "A"],
+  sum(rf_confusion["A", ])
+)
+
+rf_precision <- safe_divide(
+  rf_confusion["C", "C"],
+  sum(rf_confusion[, "C"])
+)
+
+rf_f1 <- safe_divide(
+  2 * rf_precision * rf_sensitivity,
+  rf_precision + rf_sensitivity
+)
+
+rf_metrics <- data.frame(
+  Model = "Random Forest",
+  Accuracy = rf_accuracy,
+  Sensitivity = rf_sensitivity,
+  Specificity = rf_specificity,
+  Precision = rf_precision,
+  F1_Score = rf_f1
+)
+
+print(rf_metrics)
+
 ```
 
 ## Model 6, Decision Tree with Boosting Data Preparation
