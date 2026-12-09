@@ -1842,3 +1842,139 @@ svm_metrics <- data.frame(
 
 print(svm_metrics)
 ```
+
+
+## Model 8 - Gradient Boosting Model
+# Model Preparation
+```{r}
+
+
+gb_numeric_vars <- c(
+  "bonus_score",
+  "driver_age",
+  "vehicle_age",
+  "vehicle_value",
+  "seats",
+  "power_to_weight_ratio"
+)
+
+gb_categorical_vars <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
+  "fuel_type",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
+)
+
+gb_all_predictors <- c(gb_numeric_vars, gb_categorical_vars)
+
+gb_train <- train_data %>%
+  select(policy_status, all_of(gb_all_predictors)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(gb_numeric_vars),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    ),
+    across(all_of(gb_categorical_vars), as.character)
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+cat("Policy status distribution:\n")
+print(table(gb_train$policy_status))
+
+if (!all(c("A", "C") %in% gb_train$policy_status)) {
+  stop("Training data must contain observations for both A and C.")
+}
+
+# Remove predictors that are entirely missing
+gb_predictors <- gb_all_predictors[
+  !sapply(gb_train[gb_all_predictors], function(x) all(is.na(x)))
+]
+
+gb_numeric_vars <- intersect(gb_numeric_vars, gb_predictors)
+gb_categorical_vars <- intersect(gb_categorical_vars, gb_predictors)
+
+# Impute numeric missing values with training medians
+gb_medians <- sapply(
+  gb_numeric_vars,
+  function(v) median(gb_train[[v]], na.rm = TRUE)
+)
+
+for (v in gb_numeric_vars) {
+  gb_train[[v]][is.na(gb_train[[v]])] <- gb_medians[[v]]
+}
+
+# Impute missing categories and combine rare categories
+get_mode <- function(x) {
+  x <- x[!is.na(x)]
+  names(sort(table(x), decreasing = TRUE))[1]
+}
+
+gb_modes <- list()
+gb_levels <- list()
+
+for (v in gb_categorical_vars) {
+  values <- as.character(gb_train[[v]])
+  gb_modes[[v]] <- get_mode(values)
+  values[is.na(values)] <- gb_modes[[v]]
+
+  # Combine categories with fewer than 10 training observations
+  category_counts <- table(values)
+  rare_categories <- names(category_counts[category_counts < 10])
+  values[values %in% rare_categories] <- "(Other)"
+
+  gb_levels[[v]] <- unique(c(values, "(Other)"))
+  gb_train[[v]] <- factor(values, levels = gb_levels[[v]])
+}
+
+gb_train$policy_status <- factor(
+  gb_train$policy_status,
+  levels = c("A", "C")
+)
+
+# Convert predictors to a numeric one-hot encoded matrix
+gb_x_train <- model.matrix(
+  ~ . - 1,
+  data = gb_train[, gb_predictors, drop = FALSE]
+)
+
+gb_y_train <- as.integer(gb_train$policy_status == "C")
+
+cat("Training matrix dimensions:\n")
+print(dim(gb_x_train))
+
+```
+
+# Model Fitting
+```{r}
+gb_dtrain <- xgboost::xgb.DMatrix(
+  data = gb_x_train,
+  label = gb_y_train
+)
+
+gb_params <- list(
+  objective = "binary:logistic",
+  eval_metric = "logloss",
+  eta = 0.05,
+  max_depth = 4,
+  subsample = 0.8,
+  colsample_bytree = 0.8,
+  min_child_weight = 5
+)
+
+set.seed(123)
+
+gb_model <- xgboost::xgb.train(
+  params = gb_params,
+  data = gb_dtrain,
+  nrounds = 300,
+  verbose = 0
+)
+
+print(gb_model)
+```
+
+
