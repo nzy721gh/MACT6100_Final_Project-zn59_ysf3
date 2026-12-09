@@ -932,3 +932,320 @@ evaluate_model(
   glm_probabilities
 )
 ```
+
+## Model 4, KNN Data Preparation
+```{r}
+# Select the same response and explanatory variables
+# used in the GLM and LDA models
+
+knn_train <- train_data %>%
+  select(
+    policy_status,
+    policy_type,
+    business_type,
+    payment_frequency,
+    bonus_score,
+    driver_age,
+    vehicle_age,
+    fuel_type,
+    vehicle_value,
+    seats,
+    power_to_weight_ratio,
+    vehicle_brand,
+    municipality_type,
+    circulation_area
+  ) %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  ) %>%
+  na.omit() %>%
+  droplevels()
+
+cat("KNN training dataset dimensions:\n")
+print(dim(knn_train))
+
+cat("\nPolicy status distribution:\n")
+print(table(knn_train$policy_status))
+
+cat("\nMissing values:\n")
+print(sum(is.na(knn_train)))
+```
+
+## Model 4, KNN Data Transformation and Standardisation
+```{r}
+# Identify categorical predictors with fewer than two levels
+
+categorical_vars <- names(knn_train)[
+  sapply(knn_train, is.factor)
+]
+
+single_level_vars <- categorical_vars[
+  sapply(knn_train[categorical_vars], function(x) {
+    nlevels(droplevels(x)) < 2
+  })
+]
+
+# Remove predictors with only one observed level
+
+knn_train_clean <- knn_train %>%
+  select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
+  droplevels()
+
+cat("Removed single-level predictors:\n")
+print(setdiff(single_level_vars, "policy_status"))
+
+# Convert categorical variables into dummy variables
+
+knn_train_matrix <- model.matrix(
+  policy_status ~ .,
+  data = knn_train_clean
+)[, -1, drop = FALSE]
+
+# Keep the response variable separately
+
+knn_train_y <- knn_train_clean$policy_status
+
+# Calculate training means and standard deviations
+
+knn_means <- colMeans(knn_train_matrix)
+knn_sds <- apply(knn_train_matrix, 2, sd)
+
+# Avoid division by zero
+
+knn_sds[is.na(knn_sds) | knn_sds == 0] <- 1
+
+# Standardise training predictors
+
+knn_train_scaled <- scale(
+  knn_train_matrix,
+  center = knn_means,
+  scale = knn_sds
+)
+
+# Check the transformed dataset
+
+dim(knn_train_scaled)
+```
+
+## Model 4, KNN Preparing the test data
+```{r}
+# Prepare test data using the same predictors
+
+knn_test <- test_data %>%
+  select(policy_status, all_of(setdiff(
+    names(knn_train_clean), "policy_status"
+  ))) %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  )
+
+# Match factor levels to training data
+
+for (v in names(knn_train_clean)) {
+
+  if (v != "policy_status" &&
+      is.factor(knn_train_clean[[v]])) {
+
+    train_levels <- levels(knn_train_clean[[v]])
+    test_values <- as.character(knn_test[[v]])
+
+    # Replace previously unseen categories with NA
+
+    test_values[
+      !is.na(test_values) & !test_values %in% train_levels
+    ] <- NA
+
+    knn_test[[v]] <- factor(
+      test_values,
+      levels = train_levels
+    )
+  }
+}
+
+# Remove observations with missing predictors
+
+complete_rows <- complete.cases(
+  knn_test[, setdiff(names(knn_train_clean),
+                     "policy_status"), drop = FALSE]
+)
+
+knn_test_eval <- knn_test[complete_rows, ]
+
+cat("Original test observations:", nrow(knn_test), "\n")
+cat("Usable test observations:", nrow(knn_test_eval), "\n")
+cat("Excluded observations:", sum(!complete_rows), "\n")
+
+if (nrow(knn_test_eval) == 0) {
+  stop("No usable test observations available.")
+}
+
+# Convert test categorical variables into dummy variables
+
+knn_test_matrix <- model.matrix(
+  policy_status ~ .,
+  data = knn_test_eval
+)[, -1, drop = FALSE]
+
+# Ensure test columns match training columns
+
+missing_columns <- setdiff(
+  colnames(knn_train_matrix),
+  colnames(knn_test_matrix)
+)
+
+for (v in missing_columns) {
+  knn_test_matrix <- cbind(
+    knn_test_matrix,
+    setNames(data.frame(rep(0, nrow(knn_test_matrix))), v)
+  )
+}
+
+extra_columns <- setdiff(
+  colnames(knn_test_matrix),
+  colnames(knn_train_matrix)
+)
+
+if (length(extra_columns) > 0) {
+  knn_test_matrix <- knn_test_matrix[
+    , !colnames(knn_test_matrix) %in% extra_columns,
+    drop = FALSE
+  ]
+}
+
+knn_test_matrix <- knn_test_matrix[
+  , colnames(knn_train_matrix), drop = FALSE
+]
+
+# Standardise test predictors using training parameters
+
+knn_test_scaled <- scale(
+  knn_test_matrix,
+  center = knn_means,
+  scale = knn_sds
+)
+
+knn_test_y <- knn_test_eval$policy_status
+```
+
+## Model 4, KNN fitting the model and making predictions
+```{r}
+# KNN - Reduce dataset size for computational efficiency
+
+set.seed(seed)
+
+# Take a representative sample of training observations
+knn_sample_size <- 20000
+
+knn_train_indices <- sample(
+  seq_len(nrow(knn_train_scaled)),
+  min(knn_sample_size, nrow(knn_train_scaled))
+)
+
+knn_train_sample <- knn_train_scaled[
+  knn_train_indices, , drop = FALSE
+]
+
+knn_train_y_sample <- knn_train_y[knn_train_indices]
+
+# Sample test observations
+knn_test_size <- 10000
+
+knn_test_indices <- sample(
+  seq_len(nrow(knn_test_scaled)),
+  min(knn_test_size, nrow(knn_test_scaled))
+)
+
+knn_test_sample <- knn_test_scaled[
+  knn_test_indices, , drop = FALSE
+]
+
+knn_test_y_sample <- knn_test_y[knn_test_indices]
+
+# Set number of nearest neighbours
+knn_k <- 5
+
+# Fit KNN and generate predictions
+
+knn_pred <- class::knn(
+  train = knn_train_sample,
+  test = knn_test_sample,
+  cl = knn_train_y_sample,
+  k = knn_k,
+  prob = TRUE
+)
+
+# Extract winning-class probability
+
+knn_win_prob <- attr(knn_pred, "prob")
+
+# Calculate probability of cancellation
+
+knn_prob <- ifelse(
+  knn_pred == "C",
+  knn_win_prob,
+  1 - knn_win_prob
+)
+
+# Combine actual and predicted outcomes
+
+knn_results <- data.frame(
+  Actual = knn_test_y_sample,
+  Predicted = factor(knn_pred, levels = c("A", "C")),
+  Probability_C = knn_prob
+)
+
+head(knn_results)
+```
+
+## Model 4, KNN evaluating model performance
+```{r}
+# Create confusion matrix
+
+knn_confusion <- table(
+  Actual = factor(knn_results$Actual, levels = c("A", "C")),
+  Predicted = factor(knn_results$Predicted, levels = c("A", "C"))
+)
+
+print(knn_confusion)
+
+# Calculate accuracy
+
+knn_accuracy <- mean(
+  knn_results$Actual == knn_results$Predicted
+)
+
+# Calculate sensitivity
+
+knn_sensitivity <- knn_confusion["C", "C"] /
+  sum(knn_confusion["C", ])
+
+# Calculate specificity
+
+knn_specificity <- knn_confusion["A", "A"] /
+  sum(knn_confusion["A", ])
+
+# Calculate precision
+
+knn_precision <- knn_confusion["C", "C"] /
+  sum(knn_confusion[, "C"])
+
+# Calculate F1-score
+
+knn_f1 <- 2 * knn_precision * knn_sensitivity /
+  (knn_precision + knn_sensitivity)
+
+# Create performance summary
+
+knn_metrics <- data.frame(
+  Model = "K-Nearest Neighbours",
+  Accuracy = knn_accuracy,
+  Sensitivity = knn_sensitivity,
+  Specificity = knn_specificity,
+  Precision = knn_precision,
+  F1_Score = knn_f1
+)
+
+print(knn_metrics)
+```
