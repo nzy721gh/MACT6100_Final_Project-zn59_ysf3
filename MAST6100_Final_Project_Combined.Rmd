@@ -11,7 +11,7 @@ library(tidyverse)
 library(ggplot2)
 library(class)
 library(patchwork)
-
+library(xgboost)
 
 
 #library(dplyr)
@@ -294,7 +294,7 @@ table(test_data$policy_status)
 # Retain the response and selected explanatory variables
 
 glm_train <- train_data %>%
-  select(
+  dplyr::select(
     policy_status,
     policy_type,
     business_type,
@@ -373,7 +373,7 @@ print(single_level_vars)
 # The response variable is retained
 
 glm_train_clean <- glm_train %>%
-  select(-all_of(setdiff(single_level_vars, "policy_status")))
+  dplyr::select(-all_of(setdiff(single_level_vars, "policy_status")))
 
 # Remove unused factor levels
 
@@ -433,7 +433,7 @@ glm_predictors <- setdiff(names(glm_train_clean), "policy_status")
 # Prepare the test dataset
 
 glm_test <- test_data %>%
-  select(policy_status, all_of(glm_predictors))
+  dplyr::select(policy_status, all_of(glm_predictors))
 
 # Explicitly convert character predictors into factors
 # using the levels from the training dataset
@@ -575,7 +575,7 @@ print(glm_metrics)
 
 # Select the response and explanatory variables
 lda_train <- train_data %>%
-  select(
+  dplyr::select(
     policy_status,
     policy_type,
     business_type,
@@ -622,7 +622,7 @@ single_level_vars <- categorical_vars[
 
 # Keep the response and remove unusable factor predictors
 lda_train_clean <- lda_train %>%
-  select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
+  dplyr::select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
   mutate(across(where(is.factor), droplevels))
 
 cat("Factor predictors removed because they have fewer than two levels:\n")
@@ -646,7 +646,7 @@ lda_predictors <- setdiff(names(lda_train_clean), "policy_status")
 
 # Prepare the test dataset
 lda_test <- test_data %>%
-  select(policy_status, all_of(lda_predictors)) %>%
+  dplyr::select(policy_status, all_of(lda_predictors)) %>%
   mutate(across(where(is.character), as.factor))
 
 # Match factor levels to those observed in training.
@@ -754,7 +754,7 @@ qda_vars <- c(
 )
 
 qda_train <- train_data %>%
-  select(policy_status, all_of(qda_vars)) %>%
+  dplyr::select(policy_status, all_of(qda_vars)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -823,7 +823,7 @@ print(qda_model)
 # Prepare and standardize test data
 
 qda_test <- test_data %>%
-  select(policy_status, all_of(qda_vars)) %>%
+  dplyr::select(policy_status, all_of(qda_vars)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -939,7 +939,7 @@ evaluate_model(
 # used in the GLM and LDA models
 
 knn_train <- train_data %>%
-  select(
+  dplyr::select(
     policy_status,
     policy_type,
     business_type,
@@ -989,7 +989,7 @@ single_level_vars <- categorical_vars[
 # Remove predictors with only one observed level
 
 knn_train_clean <- knn_train %>%
-  select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
+  dplyr::select(-all_of(setdiff(single_level_vars, "policy_status"))) %>%
   droplevels()
 
 cat("Removed single-level predictors:\n")
@@ -1033,7 +1033,7 @@ dim(knn_train_scaled)
 # Prepare test data using the same predictors
 
 knn_test <- test_data %>%
-  select(policy_status, all_of(setdiff(
+  dplyr::select(policy_status, all_of(setdiff(
     names(knn_train_clean), "policy_status"
   ))) %>%
   mutate(
