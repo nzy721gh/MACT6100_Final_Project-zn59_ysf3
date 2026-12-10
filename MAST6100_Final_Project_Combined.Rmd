@@ -2042,6 +2042,7 @@ gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
 ```
 # Confusion Matrix and Performance Metrics
 ```{r}
+
 # Predict probabilities and classify using a 0.5 threshold
 gb_prob <- predict(gb_model, newdata = gb_x_test)
 gb_pred <- factor(ifelse(gb_prob >= 0.5, "C", "A"), levels = c("A", "C"))
@@ -2056,6 +2057,15 @@ print(gb_confusion_matrix)
 # Calculate accuracy
 gb_accuracy <- sum(diag(gb_confusion_matrix)) / sum(gb_confusion_matrix)
 cat("Accuracy:", round(gb_accuracy, 4), "\n")
+
+gb_metrics <- data.frame(
+  Model = "Gradient Boosting (XGBoost)",
+  Accuracy = gb_accuracy,
+  Sensitivity = gb_sensitivity,
+  Specificity = gb_specificity,
+  Precision = gb_precision,
+  F1_Score = gb_f1
+)
 
 gb_metrics
 
@@ -2197,3 +2207,5 @@ auc_comparison <- data.frame(
 
 print(auc_comparison)
 ```
+
+
