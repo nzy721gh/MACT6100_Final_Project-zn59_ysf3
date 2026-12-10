@@ -1997,7 +1997,7 @@ print(dim(gb_x_train))
 
 ```
 
-# Model 8 GBM - Model Fitting
+## Model 8 GBM - Model Fitting
 ```{r}
 gb_dtrain <- xgboost::xgb.DMatrix(
   data = gb_x_train,
@@ -2028,7 +2028,7 @@ print(gb_model)
 
 ```
 
-# Model 8 GBM - Testing the Model
+## Model 8 GBM - Testing the Model
 ```{r}
 # Prepare test data using the training preprocessing values
 gb_test <- test_data %>%
@@ -2088,7 +2088,7 @@ gb_results <- data.frame(
 )
 ```
 
-# Model 8 GBM - Confusion Matrix and Performance Metrics
+## Model 8 GBM - Confusion Matrix and Performance Metrics
 ```{r}
 
 # Predict probabilities and classify using a 0.5 threshold
@@ -2262,7 +2262,7 @@ roc_plot_data <- roc_data %>%
   mutate(Legend = paste0(Model, " (AUC = ", sprintf("%.3f", AUC), ")"))
 
 # Plot ROC curves
-ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
+r<-ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
   geom_line(linewidth = 1) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray") +
   coord_equal() +
@@ -2274,7 +2274,9 @@ ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
+#ggsave("roc_curve.png", r, width = 10, height = 7, units = "in", dpi = 300)
 
+r
 
 ## Creating Probability Curve for Cancellation
 
@@ -2307,8 +2309,9 @@ p <-ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
   ) +
   scale_x_continuous(limits = c(0, 1)) +
   theme_minimal()
+p
 
-ggsave("prob_curve.png", p, width = 10, height = 7, units = "in", dpi = 300)
+#ggsave("prob_curve.png", p, width = 10, height = 7, units = "in", dpi = 300)
 
 ```
 <!-- The model comparison shows that accuracy alone does not capture how well the models identify cancelled policies. Regularized QDA performs best on the cancellation-focused metrics, with the highest sensitivity (21.5%) and F1-score (19.8%). However, its accuracy (83.6%), specificity (90.0%) and precision (18.4%) are lower than those of several other models, and it still misses most cancellations. The other models achieve higher accuracy, around 89.5%–90.6%, but have very low sensitivity. Therefore, Regularized QDA is the strongest candidate when cancellation detection is the priority, although its performance remains limited and should be improved before practical use. -->
