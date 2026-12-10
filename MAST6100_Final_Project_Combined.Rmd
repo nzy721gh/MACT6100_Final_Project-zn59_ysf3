@@ -745,112 +745,115 @@ print(lda_metrics)
 # Model 3 -  Quadratic Discriminant Analysis
 ## Model 3 QDA - Model Preparation
 ```{r}
-# Model Preparation
-
 qda_vars <- c(
+  "policy_type",
+  "business_type",
+  "payment_frequency",
   "bonus_score",
   "driver_age",
   "vehicle_age",
+  "fuel_type",
   "vehicle_value",
   "seats",
-  "power_to_weight_ratio"
+  "power_to_weight_ratio",
+  "vehicle_brand",
+  "municipality_type",
+  "circulation_area"
 )
 
+qda_numeric_vars <- c(
+   "driver_age", "vehicle_age",
+  "vehicle_value", "seats", "power_to_weight_ratio"
+)
+
+qda_categorical_vars <- setdiff(qda_vars, qda_numeric_vars)
+
+# Prepare training and test data
 qda_train <- train_data %>%
   dplyr::select(policy_status, all_of(qda_vars)) %>%
-  mutate(
-    policy_status = trimws(as.character(policy_status)),
-    across(
-      all_of(qda_vars),
-      ~ suppressWarnings(as.numeric(as.character(.x)))
-    )
-  ) %>%
+  mutate(policy_status = trimws(as.character(policy_status))) %>%
   filter(policy_status %in% c("A", "C"))
-
-cat("Policy status counts:\n")
-print(table(qda_train$policy_status))
-
-if (!all(c("A", "C") %in% qda_train$policy_status)) {
-  stop("train_data must contain observations for both A and C.")
-}
-
-# Remove predictors that could not be converted to numeric
-qda_vars <- qda_vars[
-  sapply(qda_train[qda_vars], function(x) !all(is.na(x)))
-]
-
-if (length(qda_vars) == 0) {
-  stop("None of the selected predictors could be converted to numeric.")
-}
-
-# Impute missing values with training medians
-qda_medians <- sapply(qda_train[qda_vars], median, na.rm = TRUE)
-
-for (v in qda_vars) {
-  qda_train[[v]][is.na(qda_train[[v]])] <- qda_medians[[v]]
-}
-
-# Remove predictors with no variation in the training data
-qda_vars <- qda_vars[
-  sapply(qda_train[qda_vars], function(x) sd(x) > 0)
-]
-
-if (length(qda_vars) == 0) {
-  stop("The selected predictors have no variation in the training data.")
-}
-
-# Standardize using training data
-qda_centers <- sapply(qda_train[qda_vars], mean)
-qda_scales <- sapply(qda_train[qda_vars], sd)
-
-qda_x_train <- scale(
-  as.matrix(qda_train[qda_vars]),
-  center = qda_centers,
-  scale = qda_scales
-)
-
-qda_group <- factor(qda_train$policy_status, levels = c("A", "C"))
-
-# Fit regularized QDA
-qda_model <- klaR::rda(
-  x = qda_x_train,
-  grouping = qda_group,
-  gamma = 0,
-  lambda = 0.1
-)
-
-print(qda_model)
-```
-
-# Model 3, QDA Testing
-```{r}
-# Prepare and standardize test data
 
 qda_test <- test_data %>%
   dplyr::select(policy_status, all_of(qda_vars)) %>%
-  mutate(
-    policy_status = trimws(as.character(policy_status)),
-    across(
-      all_of(qda_vars),
-      ~ suppressWarnings(as.numeric(as.character(.x)))
-    )
-  ) %>%
+  mutate(policy_status = trimws(as.character(policy_status))) %>%
   filter(policy_status %in% c("A", "C"))
 
-for (v in qda_vars) {
-  qda_test[[v]][is.na(qda_test[[v]])] <- qda_medians[[v]]
+
+
+# Convert numeric predictors and impute missing values using training medians
+for (v in qda_numeric_vars) {
+  qda_train[[v]] <- suppressWarnings(as.numeric(as.character(qda_train[[v]])))
+  qda_test[[v]]  <- suppressWarnings(as.numeric(as.character(qda_test[[v]])))
+
+  median_value <- median(qda_train[[v]], na.rm = TRUE)
+  if (!is.finite(median_value)) {
+    stop(paste("Cannot calculate a training median for", v))
+  }
+
+  qda_train[[v]][is.na(qda_train[[v]])] <- median_value
+  qda_test[[v]][is.na(qda_test[[v]])] <- median_value
 }
 
-qda_x_test <- scale(
-  as.matrix(qda_test[qda_vars]),
+# Mark missing categorical values, then create shared dummy-variable columns
+for (v in qda_categorical_vars) {
+  qda_train[[v]] <- as.character(qda_train[[v]])
+  qda_test[[v]]  <- as.character(qda_test[[v]])
+
+  qda_train[[v]][is.na(qda_train[[v]])] <- "(Missing)"
+  qda_test[[v]][is.na(qda_test[[v]])]   <- "(Missing)"
+}
+
+qda_n_train <- nrow(qda_train)
+
+qda_predictors <- bind_rows(
+  qda_train %>% dplyr::select(all_of(qda_vars)),
+  qda_test %>% dplyr::select(all_of(qda_vars))
+)
+
+qda_matrix <- model.matrix(~ ., data = qda_predictors)
+qda_matrix <- qda_matrix[
+  , colnames(qda_matrix) != "(Intercept)",
+  drop = FALSE
+]
+
+# Remove columns with no variation in the training data
+keep_cols <- apply(qda_x_train, 2, sd) > 0
+qda_x_train <- qda_x_train[, keep_cols, drop = FALSE]
+qda_x_test  <- qda_x_test[, keep_cols, drop = FALSE]
+
+if (ncol(qda_x_train) == 0) {
+  stop("No usable predictor columns remain for QDA.")
+}
+
+# Standardize using training data only
+qda_centers <- colMeans(qda_x_train)
+qda_scales <- apply(qda_x_train, 2, sd)
+
+qda_x_train <- scale(
+  qda_x_train,
   center = qda_centers,
   scale = qda_scales
 )
 
-qda_prediction <- predict(
-  qda_model,
-  newdata = qda_x_test
+qda_x_test <- scale(
+  qda_x_test,
+  center = qda_centers,
+  scale = qda_scales
 )
+
+# Fit regularized QDA
+qda_group <- factor(qda_train$policy_status, levels = c("A", "C"))
+
+qda_model <- klaR::rda(
+  x = qda_x_train,
+  grouping = qda_group,
+  gamma = 0.1,
+  lambda = 0.5
+)
+
+# Predict test-set policy status
+qda_prediction <- predict(qda_model, newdata = qda_x_test)
 
 qda_results <- data.frame(
   Actual = factor(qda_test$policy_status, levels = c("A", "C")),
@@ -2267,7 +2270,7 @@ probability_data <- bind_rows(
 ) %>%
   filter(!is.na(Probability_C))
 
-ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
+p <-ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
   stat_ecdf(linewidth = 1) +
   labs(
     title = "Distribution of Predicted Cancellation Probabilities",
@@ -2277,6 +2280,8 @@ ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
   ) +
   scale_x_continuous(limits = c(0, 1)) +
   theme_minimal()
+
+ggsave("prob_curve.png", p, width = 10, height = 7, units = "in", dpi = 300)
 
 ```
 <!-- The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations. -->
