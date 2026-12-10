@@ -2132,4 +2132,68 @@ model_comparison %>%
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
+
+
+## ROC curves and AUC comparison
+## The SVM is left out because its current code saves predicted classes, not probabilities or decision scores.
+
+roc_models <- list(
+  "Logistic Regression" = glm_results,
+  "LDA" = lda_results,
+  "QDA" = qda_results,
+  "KNN" = knn_results,
+  "Random Forest" = rf_results,
+  "XGBoost" = xgb_results,
+  "Gradient Boosting" = gb_results
+)
+
+# Use each results table's probability column
+probability_columns <- c(
+  "Probability",
+  "Probability_C",
+  "Probability_C",
+  "Probability_C",
+  "Probability_C",
+  "Probability_C",
+  "Probability_C"
+)
+
+roc_objects <- lapply(seq_along(roc_models), function(i) {
+  results <- roc_models[[i]]
+
+  pROC::roc(
+    response = results$Actual,
+    predictor = results[[probability_columns[i]]],
+    levels = c("A", "C"),
+    direction = "<",
+    quiet = TRUE
+  )
+})
+
+names(roc_objects) <- names(roc_models)
+
+# Plot all ROC curves together
+pROC::ggroc(roc_objects, legacy.axes = TRUE, linewidth = 1) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    colour = "gray50"
+  ) +
+  labs(
+    title = "ROC Curves for Policy Cancellation Models",
+    x = "False Positive Rate",
+    y = "True Positive Rate",
+    colour = "Model"
+  ) +
+  theme_minimal()
+
+# Compare AUC values
+auc_comparison <- data.frame(
+  Model = names(roc_objects),
+  AUC = sapply(roc_objects, function(x) as.numeric(pROC::auc(x)))
+) %>%
+  arrange(desc(AUC))
+
+print(auc_comparison)
 ```
