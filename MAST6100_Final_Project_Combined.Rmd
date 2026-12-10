@@ -1976,5 +1976,116 @@ gb_model <- xgboost::xgb.train(
 
 print(gb_model)
 ```
+# Test the Gradient Boosting model
+```{r}
+gb_test <- test_data %>%
+  select(policy_status, all_of(gb_predictors)) %>%
+  mutate(
+    policy_status = trimws(as.character(policy_status)),
+    across(
+      all_of(gb_numeric_vars),
+      ~ suppressWarnings(as.numeric(as.character(.x)))
+    ),
+    across(all_of(gb_categorical_vars), as.character)
+  ) %>%
+  filter(policy_status %in% c("A", "C"))
+
+if (nrow(gb_test) == 0) {
+  stop("No test observations with policy status A or C were found.")
+}
+
+# Impute missing numeric values with training medians
+for (v in gb_numeric_vars) {
+  gb_test[[v]][is.na(gb_test[[v]])] <- gb_medians[[v]]
+}
+
+# Map missing or unseen categories to Other
+for (v in gb_categorical_vars) {
+  values <- as.character(gb_test[[v]])
+  unknown <- !is.na(values) & !values %in% gb_levels[[v]]
+  values[is.na(values) | unknown] <- "(Other)"
+
+  gb_test[[v]] <- factor(values, levels = gb_levels[[v]])
+}
+
+# Create the test matrix
+gb_x_test <- model.matrix(
+  ~ . - 1,
+  data = gb_test[, gb_predictors, drop = FALSE]
+)
+
+# Align test columns with training columns
+missing_columns <- setdiff(colnames(gb_x_train), colnames(gb_x_test))
+
+if (length(missing_columns) > 0) {
+  zero_columns <- matrix(
+    0,
+    nrow = nrow(gb_x_test),
+    ncol = length(missing_columns),
+    dimnames = list(NULL, missing_columns)
+  )
+  gb_x_test <- cbind(gb_x_test, zero_columns)
+}
+
+gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
+
+# Predict
+gb_dtest <- xgboost::xgb.DMatrix(data = gb_x_test)
+gb_probability_C <- predict(gb_model, gb_dtest)
+gb_predicted_class <- ifelse(gb_probability_C >= 0.5, "C", "A")
+
+gb_results <- data.frame(
+  Actual = factor(gb_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(gb_predicted_class, levels = c("A", "C")),
+  Probability_C = gb_probability_C
+)
+
+# Confusion matrix
+gb_confusion <- table(
+  Actual = gb_results$Actual,
+  Predicted = gb_results$Predicted
+)
+
+print(gb_confusion)
+
+# Performance metrics
+safe_divide <- function(numerator, denominator) {
+  if (denominator == 0) NA_real_ else numerator / denominator
+}
+
+gb_accuracy <- mean(gb_results$Actual == gb_results$Predicted)
+
+gb_sensitivity <- safe_divide(
+  gb_confusion["C", "C"],
+  sum(gb_confusion["C", ])
+)
+
+gb_specificity <- safe_divide(
+  gb_confusion["A", "A"],
+  sum(gb_confusion["A", ])
+)
+
+gb_precision <- safe_divide(
+  gb_confusion["C", "C"],
+  sum(gb_confusion[, "C"])
+)
+
+gb_f1 <- safe_divide(
+  2 * gb_precision * gb_sensitivity,
+  gb_precision + gb_sensitivity
+)
+
+gb_metrics <- data.frame(
+  Model = "Gradient Boosting (XGBoost)",
+  Accuracy = gb_accuracy,
+  Sensitivity = gb_sensitivity,
+  Specificity = gb_specificity,
+  Precision = gb_precision,
+  F1_Score = gb_f1
+)
+
+print(gb_metrics)
+
+```
 
 
