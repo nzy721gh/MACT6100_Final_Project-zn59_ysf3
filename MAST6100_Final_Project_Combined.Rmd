@@ -5,16 +5,13 @@ date: "2026-12-03"
 output: word_document
 ---
 
-## Library Used
+# Library Used
 ```{r }
 library(tidyverse)
 library(ggplot2)
 library(class)
 library(patchwork)
 library(xgboost)
-
-
-#library(dplyr)
 library(caret)
 library(MASS)
 library(e1071)
@@ -27,12 +24,12 @@ library(dplyr)
 library(klaR)
 ```
 
-## User Defined Value
+# User Defined Value
 ```{r}
 seed<- 67
 ```
 
-## Calling Data
+# Calling Data
 ```{r}
 insurance <- read.csv(
   "Dataset of motor insurance portfolio.csv",
@@ -67,7 +64,8 @@ insurance <- insurance %>%
 
 
 
-## EDA
+# EDA
+## EDA - Data Analysis
 ```{r }
 # Initial inspection
 
@@ -194,7 +192,7 @@ categorical_associations <- sapply(categorical_vars, cramers_v)
 sort(categorical_associations, decreasing = TRUE)
 ```
 
-## Numeric variables: Pearson correlation with status
+## EDA - Numeric variables: Pearson correlation with status
 ```{r}
 numeric_vars <- c(
   "year",
@@ -262,7 +260,7 @@ correlation_results <- data.frame(
 print(correlation_results)
 ```
 
-## Creating Train and Test Data
+# Creating Train and Test Data
 ```{r}
 set.seed(seed)
 
@@ -289,7 +287,8 @@ table(test_data$policy_status)
 
 ```
 
-## Model 1, GLM - Data Preparation
+# Model 1, GLM 
+## GLM - Data Preparation
 ```{r}
 # Create the GLM training dataset from train_data
 # Retain the response and selected explanatory variables
@@ -340,7 +339,6 @@ print(sum(is.na(glm_train)))
 ```
 
 ## Model 1, Fitting the Logistic Regression Model
-
 ```{r}
 # Ensure Active is the reference category
 
@@ -410,20 +408,22 @@ glm_ci <- confint.default(glm_model)
 glm_confidence_intervals <- exp(glm_ci)
 
 print(glm_confidence_intervals)
+
 ```
-# Interpretation of GLM Odds Ratios:
-# The odds ratios indicate how each explanatory variable is associated with the odds of policy cancellation, holding the other variables constant.
-# Business type P has an odds ratio of approximately 2.78, indicating higher cancellation odds compared with the reference business type.
-# Quarterly and semi-annual payment frequencies have odds ratios of approximately 3.35 and 1.55, respectively. This suggests higher cancellation odds compared with annual payment frequency.
-# Bonus scores G and N have odds ratios of approximately 0.40 and 0.63.
-# These values indicate lower cancellation odds compared with the reference bonus-score category.
-# Driver age and vehicle age have odds ratios slightly below 1.
-# This suggests that an increase of one year in either variable is associated with a small decrease in the odds of cancellation.
-# The confidence intervals indicate that several predictors have statistically significant associations with cancellation. For example, the intervals for business type P, payment frequency Q and S, and bonus scores G and N do not contain 1.
-# However, the confidence intervals for policy type TP and fuel type G contain 1, suggesting that these predictors are not statistically significant at the 5% level.
-# Some vehicle brand categories have extremely wide confidence intervals.
-# This suggests unstable estimates, potentially due to small numbers of observations in certain categories. These results should therefore be interpreted with caution.
-# Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships.
+<!-- Interpretation of GLM Odds Ratios: -->
+<!-- The odds ratios indicate how each explanatory variable is associated with the odds of policy cancellation, holding the other variables constant. -->
+<!-- Business type P has an odds ratio of approximately 2.78, indicating higher cancellation odds compared with the reference business type. -->
+<!-- Quarterly and semi-annual payment frequencies have odds ratios of approximately 3.35 and 1.55, respectively. This suggests higher cancellation odds compared with annual payment frequency. -->
+<!-- Bonus scores G and N have odds ratios of approximately 0.40 and 0.63. -->
+<!-- These values indicate lower cancellation odds compared with the reference bonus-score category. -->
+<!-- Driver age and vehicle age have odds ratios slightly below 1. -->
+<!-- This suggests that an increase of one year in either variable is associated with a small decrease in the odds of cancellation. -->
+<!-- The confidence intervals indicate that several predictors have statistically significant associations with cancellation. For example, the intervals for business type P, payment frequency Q and S, and bonus scores G and N do not contain 1. -->
+<!-- However, the confidence intervals for policy type TP and fuel type G contain 1, suggesting that these predictors are not statistically significant at the 5% level. -->
+<!-- Some vehicle brand categories have extremely wide confidence intervals. -->
+<!-- This suggests unstable estimates, potentially due to small numbers of observations in certain categories. These results should therefore be interpreted with caution. -->
+<!-- Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships. -->
+
 
 ## Model 1, GLM predictions
 ```{r}
@@ -513,11 +513,11 @@ glm_results <- data.frame(
 
 head(glm_results)
 ```
-# Interpretation of GLM Predictions:
-# The fitted GLM was used to estimate the probability of policy cancellation for each observation in the 2024 testing dataset.
-# Predicted probabilities were converted into classifications using a threshold of 0.5. Observations with probabilities equal to or above 0.5 were classified as cancelled, while those below 0.5 were classified as active.
-# A total of 167,180 observations were available for prediction out of the original 168,133 test observations. The remaining 953 observations were excluded because of missing predictor values after matching the factor levels with the training data.
-# The predicted classifications can now be compared with the actual policy statuses to evaluate the predictive performance of the GLM.
+<!-- Interpretation of GLM Predictions: -->
+<!-- The fitted GLM was used to estimate the probability of policy cancellation for each observation in the 2024 testing dataset. -->
+<!-- Predicted probabilities were converted into classifications using a threshold of 0.5. Observations with probabilities equal to or above 0.5 were classified as cancelled, while those below 0.5 were classified as active. -->
+<!-- A total of 167,180 observations were available for prediction out of the original 168,133 test observations. The remaining 953 observations were excluded because of missing predictor values after matching the factor levels with the training data. -->
+<!-- The predicted classifications can now be compared with the actual policy statuses to evaluate the predictive performance of the GLM. -->
 
 ## Model 1, evaluating the model
 
@@ -738,7 +738,7 @@ lda_metrics <- data.frame(
 print(lda_metrics)
 
 ```
-# The LDA model achieved 90.55% accuracy and 99.83% specificity, indicating that it identifies active policies very accurately. However, its sensitivity was only 1.54%, meaning it detected very few actual cancellations. Its precision was 47.96%, while its F1-score was 2.99%. Overall, despite its high accuracy, the model has limited ability to identify cancelled policies, likely due to the imbalance between active and cancelled policies in the dataset.
+<!-- The LDA model achieved 90.55% accuracy and 99.83% specificity, indicating that it identifies active policies very accurately. However, its sensitivity was only 1.54%, meaning it detected very few actual cancellations. Its precision was 47.96%, while its F1-score was 2.99%. Overall, despite its high accuracy, the model has limited ability to identify cancelled policies, likely due to the imbalance between active and cancelled policies in the dataset. -->
 
 ## Model 3, QDA Model Preparation
 ```{r}
@@ -2047,7 +2047,8 @@ gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
 
 gb_results <- data.frame(
   Actual = factor(gb_test$policy_status, levels = c("A", "C")),
-  Predicted = factor(gb_pred, levels = c("A", "C"))
+  Predicted = factor(gb_pred, levels = c("A", "C")),
+  Probability_C = as.numeric(gb_probability_C)
 )
 ```
 
@@ -2130,6 +2131,7 @@ cat("Test Gini:", round(gb_gini, 4), "\n")
 
 ## Comparison between Models
 ```{r}
+
 # Final comparison between models
 model_comparison <- bind_rows(
   glm_metrics,
@@ -2236,6 +2238,40 @@ ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
+
+
+## Creating Probability Curve for Cancellation
+
+
+probability_data <- bind_rows(
+  data.frame(Model = "Logistic Regression",
+             Probability_C = glm_results$Probability_C %||% glm_results$Probability),
+  data.frame(Model = "LDA",
+             Probability_C = lda_results$Probability_C),
+  data.frame(Model = "QDA",
+             Probability_C = qda_results$Probability_C),
+  data.frame(Model = "KNN",
+             Probability_C = knn_results$Probability_C),
+  data.frame(Model = "Random Forest",
+             Probability_C = rf_results$Probability_C),
+  data.frame(Model = "XGBoost",
+             Probability_C = xgb_results$Probability_C),
+  data.frame(Model = "Gradient Boosting",
+             Probability_C = gb_results$Probability_C)
+) %>%
+  filter(!is.na(Probability_C))
+
+ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
+  stat_ecdf(linewidth = 1) +
+  labs(
+    title = "Distribution of Predicted Cancellation Probabilities",
+    x = "Predicted probability of cancellation",
+    y = "Cumulative proportion of policies",
+    colour = "Model"
+  ) +
+  scale_x_continuous(limits = c(0, 1)) +
+  theme_minimal()
+
 ```
 # The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations.
 
@@ -2391,4 +2427,4 @@ knn_2025_results %>%
   arrange(desc(Cancellation_Probability)) %>%
   head(10)
 ```
-# The K-Nearest Neighbours (KNN) model was used to predict the policy status for 2025 based on the available 2024 policy information. The model predicted 159,530 policies as active (A) and 7,654 policies as cancelled (C). This means that the model estimates approximately 4.58% of the predicted policies will be cancelled in 2025, while the remaining 95.42% are expected to remain active. The cancellation probabilities provide an indication of the model's confidence in each prediction. For example, a cancellation probability of 1 indicates that all five nearest neighbours were classified as cancelled, while a probability of 0 indicates that none were classified as cancelled. The highest-risk policies can therefore be identified by sorting the results in descending order of cancellation probability. Overall, these predictions could help insurers identify policies with a higher estimated risk of cancellation and prioritise customer retention efforts. However, the results should be interpreted with caution because the KNN model achieved a relatively low sensitivity of 3.18% during model evaluation. Therefore, it may fail to identify many policies that will actually be cancelled.
+<!-- The K-Nearest Neighbours (KNN) model was used to predict the policy status for 2025 based on the available 2024 policy information. The model predicted 159,530 policies as active (A) and 7,654 policies as cancelled (C). This means that the model estimates approximately 4.58% of the predicted policies will be cancelled in 2025, while the remaining 95.42% are expected to remain active. The cancellation probabilities provide an indication of the model's confidence in each prediction. For example, a cancellation probability of 1 indicates that all five nearest neighbours were classified as cancelled, while a probability of 0 indicates that none were classified as cancelled. The highest-risk policies can therefore be identified by sorting the results in descending order of cancellation probability. Overall, these predictions could help insurers identify policies with a higher estimated risk of cancellation and prioritise customer retention efforts. However, the results should be interpreted with caution because the KNN model achieved a relatively low sensitivity of 3.18% during model evaluation. Therefore, it may fail to identify many policies that will actually be cancelled. -->
