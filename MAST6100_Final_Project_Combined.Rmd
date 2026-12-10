@@ -287,8 +287,8 @@ table(test_data$policy_status)
 
 ```
 
-# Model 1, GLM 
-## GLM - Data Preparation
+# Model 1  Generalized Linear Model (Logistic Regression - GLM)
+## Model 1 GLM - Data Preparation
 ```{r}
 # Create the GLM training dataset from train_data
 # Retain the response and selected explanatory variables
@@ -338,7 +338,7 @@ cat("\nMissing values:\n")
 print(sum(is.na(glm_train)))
 ```
 
-## Model 1, Fitting the Logistic Regression Model
+## Model 1 GLM - Fitting the Logistic Regression Model
 ```{r}
 # Ensure Active is the reference category
 
@@ -395,7 +395,7 @@ glm_model <- glm(
 summary(glm_model)
 ```
 
-## Model 1, Interpreting coefficients using odds ratios
+## Model 1 GLM - Interpreting coefficients using odds ratios
 ```{r}
 # Convert estimated coefficients into odds ratios.
 glm_odds_ratios <- exp(coef(glm_model))
@@ -425,7 +425,7 @@ print(glm_confidence_intervals)
 <!-- Overall, business type, payment frequency and bonus score appear to have relatively strong associations with policy cancellation in this fitted GLM. These associations should not be interpreted as causal relationships. -->
 
 
-## Model 1, GLM predictions
+## Model 1 GLM - predictions
 ```{r}
 # Identify predictors used in the GLM
 
@@ -519,7 +519,7 @@ head(glm_results)
 <!-- A total of 167,180 observations were available for prediction out of the original 168,133 test observations. The remaining 953 observations were excluded because of missing predictor values after matching the factor levels with the training data. -->
 <!-- The predicted classifications can now be compared with the actual policy statuses to evaluate the predictive performance of the GLM. -->
 
-## Model 1, evaluating the model
+## Model 1 GLM - evaluating the model
 
 ```{r}
 # Create the confusion matrix.
@@ -562,18 +562,20 @@ glm_metrics <- data.frame(
 )
 
 print(glm_metrics)
+
+
 ```
-# Confusion matrix: Explain what the correctly and incorrectly classified active and cancelled policies represent.
-# Accuracy (87.62%): Explain why this appears high, but may be misleading given the class imbalance.
-# Sensitivity (0.64%): Highlight that the model detects very few actual cancellations.
-# Specificity (99.89%): Explain that it identifies active policies very accurately.
-# Precision (45.83%): Explain what proportion of policies predicted as cancelled were actually cancelled.
-# F1-score (1.26%): Explain that the low score reflects the poor balance between precision and sensitivity.
+<!-- Confusion matrix: Explain what the correctly and incorrectly classified active and cancelled policies represent. -->
+<!-- Accuracy (87.62%): Explain why this appears high, but may be misleading given the class imbalance. -->
+<!-- Sensitivity (0.64%): Highlight that the model detects very few actual cancellations. -->
+<!-- Specificity (99.89%): Explain that it identifies active policies very accurately. -->
+<!-- Precision (45.83%): Explain what proportion of policies predicted as cancelled were actually cancelled. -->
+<!-- F1-score (1.26%): Explain that the low score reflects the poor balance between precision and sensitivity. -->
 
-## Model 2 - LDA
+
+# Model 2 - LDA
+## Model 2 LDA - Data Preparation
 ```{r}
-# Model Preparation
-
 # Select the response and explanatory variables
 lda_train <- train_data %>%
   dplyr::select(
@@ -740,7 +742,8 @@ print(lda_metrics)
 ```
 <!-- The LDA model achieved 90.55% accuracy and 99.83% specificity, indicating that it identifies active policies very accurately. However, its sensitivity was only 1.54%, meaning it detected very few actual cancellations. Its precision was 47.96%, while its F1-score was 2.99%. Overall, despite its high accuracy, the model has limited ability to identify cancelled policies, likely due to the imbalance between active and cancelled policies in the dataset. -->
 
-## Model 3, QDA Model Preparation
+# Model 3 -  Quadratic Discriminant Analysis
+## Model 3 QDA - Model Preparation
 ```{r}
 # Model Preparation
 
@@ -907,9 +910,10 @@ qda_metrics <- data.frame(
 
 print(qda_metrics)
 ```
-# The Regularized Quadratic Discriminant Analysis model achieved 90.47% accuracy and 99.86% specificity, indicating strong performance in identifying active policies. However, its sensitivity was only 0.26%, meaning it detected very few actual cancellations. Its precision was 16.67%, while its F1-score was 0.52%. Overall, the model performs well at identifying active policies but is ineffective at detecting cancelled policies, likely due to the imbalance in the dataset.
+<!-- The Regularized Quadratic Discriminant Analysis model achieved 90.47% accuracy and 99.86% specificity, indicating strong performance in identifying active policies. However, its sensitivity was only 0.26%, meaning it detected very few actual cancellations. Its precision was 16.67%, while its F1-score was 0.52%. Overall, the model performs well at identifying active policies but is ineffective at detecting cancelled policies, likely due to the imbalance in the dataset. -->
 
-## Model 4, KNN Data Preparation
+## Model 4 K-Nearest Neighbours
+# Model 4 KNN - Data Preparation
 ```{r}
 # Select the same response and explanatory variables
 # used in the GLM and LDA models
@@ -1004,7 +1008,7 @@ knn_train_scaled <- scale(
 dim(knn_train_scaled)
 ```
 
-## Model 4, KNN Preparing the test data
+## Model 4 KNN - Preparing the test data
 ```{r}
 # Prepare test data using the same predictors
 
@@ -1105,7 +1109,7 @@ knn_test_scaled <- scale(
 knn_test_y <- knn_test_eval$policy_status
 ```
 
-## Model 4, KNN fitting the model and making predictions
+## Model 4 KNN - fitting the model and making predictions
 ```{r}
 # KNN - Reduce dataset size for computational efficiency
 
@@ -1175,7 +1179,7 @@ knn_results <- data.frame(
 head(knn_results)
 ```
 
-## Model 4, KNN evaluating model performance
+## Model 4 NN - evaluating model performance
 ```{r}
 # Create confusion matrix
 
@@ -1225,12 +1229,11 @@ knn_metrics <- data.frame(
 
 print(knn_metrics)
 ```
-# The KNN model achieved 89.47% accuracy and 98.44% specificity, showing that it identifies active policies reasonably well. However, its sensitivity was only 3.18%, meaning it detected a small proportion of actual cancellations. Its precision was 17.54%, while its F1-score was 5.39%. Overall, KNN achieved the highest sensitivity and F1-score among the compared models, making it the best-performing model for identifying potential policy cancellations, although its cancellation detection ability remains limited.
+<!-- The KNN model achieved 89.47% accuracy and 98.44% specificity, showing that it identifies active policies reasonably well. However, its sensitivity was only 3.18%, meaning it detected a small proportion of actual cancellations. Its precision was 17.54%, while its F1-score was 5.39%. Overall, KNN achieved the highest sensitivity and F1-score among the compared models, making it the best-performing model for identifying potential policy cancellations, although its cancellation detection ability remains limited. -->
 
-## Model 5, Random Forest Model Preparation
+# Model 5 Random Forest
+## Model 5 Random Forest - Model Preparation
 ```{r}
-# Model Preparation
-
 rf_numeric_vars <- c(
   "bonus_score",
   "driver_age",
@@ -1333,7 +1336,7 @@ print(dim(rf_train))
 
 ```
 
-# Model 5, Random Forest Fitting the Model
+## Model 5 Random Forest - Fitting the Model
 ```{r}
 
 rf_model <- ranger::ranger(
@@ -1353,7 +1356,7 @@ print(rf_model)
 sort(rf_model$variable.importance, decreasing = TRUE)
 ```
 
-# Model 5, Random Forest Testing the model 
+## Model 5 Random Forest - Testing the model 
 ```{r}
 
 # Get the exact predictor names used by the fitted model
@@ -1421,7 +1424,7 @@ rf_results <- data.frame(
 
 ```
 
-## Model 5, Random Forest Confusion Matrix
+## Model 5 Random Forest - Confusion Matrix
 ```{r}
 # Confusion matrix
 rf_confusion <- table(
@@ -1469,9 +1472,10 @@ rf_metrics <- data.frame(
 
 print(rf_metrics)
 ```
-# The Random Forest model achieved an accuracy of 90.38% and a high specificity of 99.75%, indicating that it identifies active policies well. However, its sensitivity is very low at 0.36%, detecting only 64 of the 17,544 actual cancellations. Its precision is 13.22%, meaning many predicted cancellations are incorrect. Overall, the model struggles to identify cancelled policies, likely due to the imbalance between active and cancelled policies.
+<!-- The Random Forest model achieved an accuracy of 90.38% and a high specificity of 99.75%, indicating that it identifies active policies well. However, its sensitivity is very low at 0.36%, detecting only 64 of the 17,544 actual cancellations. Its precision is 13.22%, meaning many predicted cancellations are incorrect. Overall, the model struggles to identify cancelled policies, likely due to the imbalance between active and cancelled policies. -->
 
-## Model 6, Decision Tree with Boosting Data Preparation
+# Model 6 Decision Tree with Boosting Data 
+## Model 6 Decision Tree with Boosting Data - Data Preparation
 ```{r}
 # Select the same predictors used in GLM and LDA
 
@@ -1535,7 +1539,7 @@ xgb_test <- xgb_test %>%
   filter(complete.cases(.))
 ```
 
-## Model 6, Decision Tree with Boosting, Converting categorical variables to numerical variables
+## Model 6 Decision Tree with Boosting - Converting categorical variables to numerical variables
 ```{r}
 # Combine datasets to ensure matching dummy variables
 
@@ -1566,7 +1570,7 @@ xgb_test_matrix <- xgb_matrix[
 xgb_train_label <- as.integer(xgb_train$policy_status == "C")
 ```
 
-## Model 6, Decision Tree with Boosting, Fitting the model
+## Model 6 Decision Tree with Boosting - Fitting the model
 ```{r}
 set.seed(seed)
 
@@ -1601,7 +1605,7 @@ xgb_model <- xgb.train(
 )
 ```
 
-## Model 6, Decision Tree with Boosting, generating predictions
+## Model 6 Decision Tree with Boosting - generating predictions
 ```{r}
 # Predict cancellation probabilities
 
@@ -1625,7 +1629,7 @@ xgb_results <- data.frame(
 head(xgb_results)
 ```
 
-## Model 6, Decision Tree with Boosting, evaluating the model
+## Model 6 Decision Tree with Boosting - evaluating the model
 ```{r}
 # Confusion matrix
 
@@ -1676,9 +1680,10 @@ xgb_metrics <- data.frame(
 
 print(xgb_metrics)
 ```
-# The XGBoost model achieved an accuracy of 90.55% and a high specificity of 99.93%, showing strong performance in identifying active policies. However, its sensitivity is only 0.55%, detecting just 96 of the 17,478 actual cancellations. Its precision is 44.86%, meaning fewer than half of its predicted cancellations are correct. Overall, despite its high accuracy, the model performs poorly at detecting cancelled policies due to the class imbalance.
+<!-- The XGBoost model achieved an accuracy of 90.55% and a high specificity of 99.93%, showing strong performance in identifying active policies. However, its sensitivity is only 0.55%, detecting just 96 of the 17,478 actual cancellations. Its precision is 44.86%, meaning fewer than half of its predicted cancellations are correct. Overall, despite its high accuracy, the model performs poorly at detecting cancelled policies due to the class imbalance. -->
 
-## Model 7, SVM Data Preparation
+# Model 7 Support Vector Machine (SVM)
+## Model 7 SVM - Data Preparation
 ```{r}
 # Select predictors for SVM
 
@@ -1746,7 +1751,7 @@ cat("SVM training observations:", nrow(svm_train), "\n")
 cat("SVM testing observations:", nrow(svm_test), "\n")
 ```
 
-## Model 7, SVM fitting the model
+## Model 7 SVM - fitting the model
 ```{r}
 set.seed(seed)
 
@@ -1776,7 +1781,7 @@ svm_model <- e1071::svm(
 print(svm_model)
 ```
 
-## Model 7, SVM generating predictions
+## Model 7 SVM - generating predictions
 ```{r}
 # Predict policy status
 
@@ -1797,7 +1802,7 @@ svm_results <- data.frame(
 head(svm_results)
 ```
 
-## Model 7, SVM evaluating model
+## Model 7 SVM - evaluating model
 ```{r}
 # Create confusion matrix
 
@@ -1856,9 +1861,10 @@ svm_metrics <- data.frame(
 
 print(svm_metrics)
 ```
-# The Support Vector Machine model achieved an accuracy of 90.55% and a high specificity of 99.98%, indicating that it identifies active policies very well. However, its sensitivity is extremely low at just 0.006%, detecting only 1 of the 17,478 actual cancellations. Its precision is also low at 3.57%, meaning most predicted cancellations are incorrect. Overall, the model is ineffective at identifying cancelled policies despite its high accuracy.
+<!-- The Support Vector Machine model achieved an accuracy of 90.55% and a high specificity of 99.98%, indicating that it identifies active policies very well. However, its sensitivity is extremely low at just 0.006%, detecting only 1 of the 17,478 actual cancellations. Its precision is also low at 3.57%, meaning most predicted cancellations are incorrect. Overall, the model is ineffective at identifying cancelled policies despite its high accuracy. -->
 
-## Model 8, Gradient Boosting Model - Model Preparation
+# Model 8 Gradient Boosting Model (GBM)
+## Model 8 GBM - Model Preparation
 ```{r}
 
 
@@ -1961,7 +1967,7 @@ print(dim(gb_x_train))
 
 ```
 
-# Model 8, Gradient Boosting Model - Model Fitting
+# Model 8 GBM - Model Fitting
 ```{r}
 gb_dtrain <- xgboost::xgb.DMatrix(
   data = gb_x_train,
@@ -1992,7 +1998,7 @@ print(gb_model)
 
 ```
 
-# Model 8, Gradient Boosting Model - Testing the Model
+# Model 8 GBM - Testing the Model
 ```{r}
 # Prepare test data using the training preprocessing values
 gb_test <- test_data %>%
@@ -2052,7 +2058,7 @@ gb_results <- data.frame(
 )
 ```
 
-# Model 8, Gradient Boosting Model Confusion Matrix and Performance Metrics
+# Model 8 GBM - Confusion Matrix and Performance Metrics
 ```{r}
 
 # Predict probabilities and classify using a 0.5 threshold
@@ -2125,11 +2131,11 @@ abline(a = 0, b = 1, lty = 2, col = "gray")
 cat("Test AUC:", round(gb_auc, 4), "\n")
 cat("Test Gini:", round(gb_gini, 4), "\n")
 ```
-# The Gradient Boosting model achieved 90.57% accuracy and 99.95% specificity, showing that it was very effective at identifying active policies. However, its sensitivity was only 0.43%, meaning it detected very few actual cancellations. Its precision was 49.34%, with an F1-score of 0.85%. The ROC curve produced a test AUC of 0.6797 and a Gini coefficient of 0.3594, indicating a moderate ability to distinguish between active and cancelled policies. Overall, despite its high accuracy, the model has limited ability to identify policy cancellations.
+<!-- The Gradient Boosting model achieved 90.57% accuracy and 99.95% specificity, showing that it was very effective at identifying active policies. However, its sensitivity was only 0.43%, meaning it detected very few actual cancellations. Its precision was 49.34%, with an F1-score of 0.85%. The ROC curve produced a test AUC of 0.6797 and a Gini coefficient of 0.3594, indicating a moderate ability to distinguish between active and cancelled policies. Overall, despite its high accuracy, the model has limited ability to identify policy cancellations. -->
 
 
 
-## Comparison between Models
+# Comparison between Models
 ```{r}
 
 # Final comparison between models
@@ -2273,10 +2279,10 @@ ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
   theme_minimal()
 
 ```
-# The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations.
+<!-- The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations. -->
 
-## Summary
-# This project aims to predict motor insurance policy cancellation using historical insurance portfolio data. Exploratory data analysis was conducted to understand the dataset and examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. K-Nearest Neighbours (KNN) was identified as the best-performing model for cancellation detection, achieving the highest sensitivity (3.18%) and F1-score (5.39%). The selected model will also be used to predict potential policy cancellations for 2025, using historical policy information to support insurers in identifying cancellation risks.
+# Summary
+<!-- This project aims to predict motor insurance policy cancellation using historical insurance portfolio data. Exploratory data analysis was conducted to understand the dataset and examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. K-Nearest Neighbours (KNN) was identified as the best-performing model for cancellation detection, achieving the highest sensitivity (3.18%) and F1-score (5.39%). The selected model will also be used to predict potential policy cancellations for 2025, using historical policy information to support insurers in identifying cancellation risks. -->
 
 ## Predicting future policy statuses
 ```{r}
