@@ -2039,6 +2039,11 @@ if (length(missing_cols) > 0) {
 }
 
 gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
+
+gb_results <- data.frame(
+  Actual = factor(gb_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(gb_pred, levels = c("A", "C"))
+)
 ```
 # Confusion Matrix and Performance Metrics
 ```{r}
