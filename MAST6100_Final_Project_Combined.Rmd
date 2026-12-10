@@ -106,6 +106,8 @@ ggplot(status_data,
     y = "Number of Policies"
   ) +
   theme_minimal()
+
+
 ```
 
 ## EDA - Relationship Between Each Factor
@@ -146,7 +148,32 @@ print(plot_category("circulation_area", "Policy status by circulation area"))
 print(plot_category("claim_flag", "Policy status by claim flag"))
 
 
-# Numerical Variable by Policy Status
+# Numerical variables by policy status
+
+plot_numeric <- function(variable, title) {
+  plot_data <- insurance %>%
+    filter(
+      !is.na(.data[[variable]]),
+      !is.na(policy_status)
+    )
+
+  ggplot(plot_data, aes(x = factor(policy_status), y = .data[[variable]])) +
+    geom_boxplot(fill = "steelblue", alpha = 0.7, outlier.alpha = 0.2) +
+    labs(
+      title = title,
+      x = "Policy status",
+      y = variable
+    ) +
+    theme_minimal(base_size = 13)
+}
+
+print(plot_numeric("driver_age", "Driver age by policy status"))
+print(plot_numeric("vehicle_age", "Vehicle age by policy status"))
+print(plot_numeric("vehicle_value", "Vehicle value by policy status"))
+print(plot_numeric("seats", "Number of seats by policy status"))
+print(plot_numeric("power_to_weight_ratio", "Power-to-weight ratio by policy status"))
+print(plot_numeric("total_incurred", "Total incurred by policy status"))
+print(plot_numeric("total_premium", "Total premium by policy status"))
 
 ```
 
@@ -913,7 +940,7 @@ qda_metrics <- data.frame(
 
 print(qda_metrics)
 ```
-<!-- The Regularized Quadratic Discriminant Analysis model achieved 90.47% accuracy and 99.86% specificity, indicating strong performance in identifying active policies. However, its sensitivity was only 0.26%, meaning it detected very few actual cancellations. Its precision was 16.67%, while its F1-score was 0.52%. Overall, the model performs well at identifying active policies but is ineffective at detecting cancelled policies, likely due to the imbalance in the dataset. -->
+<!-- The Regularized Quadratic Discriminant Analysis model achieved 83.58% accuracy and 90.04% specificity, showing that it identified active policies more reliably than cancelled policies. Its **21.51% sensitivity** indicates that it detected only a limited share of cancellations. Precision was 18.36%, and the F1-score was 19.81%, reflecting weak overall performance on the cancellation class. The gap between specificity and sensitivity suggests the model may be affected by the imbalance between active and cancelled policies. -->
 
 ## Model 4 K-Nearest Neighbours
 # Model 4 KNN - Data Preparation
@@ -2284,33 +2311,37 @@ p <-ggplot(probability_data, aes(x = Probability_C, colour = Model)) +
 ggsave("prob_curve.png", p, width = 10, height = 7, units = "in", dpi = 300)
 
 ```
-<!-- The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations. -->
+<!-- The model comparison shows that accuracy alone does not capture how well the models identify cancelled policies. Regularized QDA performs best on the cancellation-focused metrics, with the highest sensitivity (21.5%) and F1-score (19.8%). However, its accuracy (83.6%), specificity (90.0%) and precision (18.4%) are lower than those of several other models, and it still misses most cancellations. The other models achieve higher accuracy, around 89.5%–90.6%, but have very low sensitivity. Therefore, Regularized QDA is the strongest candidate when cancellation detection is the priority, although its performance remains limited and should be improved before practical use. -->
 
 # Summary
-<!-- This project aims to predict motor insurance policy cancellation using historical insurance portfolio data. Exploratory data analysis was conducted to understand the dataset and examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. K-Nearest Neighbours (KNN) was identified as the best-performing model for cancellation detection, achieving the highest sensitivity (3.18%) and F1-score (5.39%). The selected model will also be used to predict potential policy cancellations for 2025, using historical policy information to support insurers in identifying cancellation risks. -->
+<!-- This project aims to predict motor insurance policy cancellations using historical insurance portfolio data. Exploratory data analysis was conducted to examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. Regularized QDA achieved the highest sensitivity (21.5%) and F1-score (19.8%), making it the strongest candidate for cancellation detection among the models tested. However, its accuracy (83.6%), specificity (90.0%) and precision (18.4%) were lower, and it still missed most cancellations. Further threshold tuning and evaluation are needed before relying on the model for cancellation-risk predictions. -->
 
 ## Predicting future policy statuses
 ```{r}
-## Predicting 2025 Policy Status Using KNN
+## Predicting 2025 Policy Status Using Regularized QDA
 
-# Variables used by the KNN model
-knn_predictors <- c(
+qda_predictors <- c(
   "policy_type", "business_type", "payment_frequency",
   "bonus_score", "driver_age", "vehicle_age",
   "fuel_type", "vehicle_value", "seats",
   "power_to_weight_ratio", "vehicle_brand",
-  "municipality_type", "circulation_area"
+  "municipality_type", "circulation_area","bonus_score"
 )
+
+qda_numeric_vars <- c(
+   "driver_age", "vehicle_age",
+  "vehicle_value", "seats", "power_to_weight_ratio"
+)
+
+qda_categorical_vars <- setdiff(qda_predictors, qda_numeric_vars)
 
 # Check that 2024 data is available
 if (!any(insurance$year == 2024, na.rm = TRUE)) {
   stop("2024 records are required to predict 2025.")
 }
 
-# Prepare consecutive-year training pairs:
-# predictors from year t, policy status from year t+1
-
-knn_future_train <- insurance %>%
+# Create training pairs: predictors from year t, status from year t + 1
+qda_future_train <- insurance %>%
   arrange(insured_id, year) %>%
   group_by(insured_id) %>%
   mutate(
@@ -2318,124 +2349,131 @@ knn_future_train <- insurance %>%
     next_year = lead(year)
   ) %>%
   ungroup() %>%
-  filter(
-    next_year == year + 1,
-    next_year <= 2024
-  ) %>%
-  dplyr::select(all_of(knn_predictors), next_status) %>%
+  filter(next_year == year + 1, next_year <= 2024) %>%
+  dplyr::select(all_of(qda_predictors), next_status) %>%
   rename(policy_status = next_status) %>%
-  filter(complete.cases(.)) %>%
-  mutate(
-    policy_status = factor(policy_status, levels = c("A", "C")),
-    across(where(is.character), as.factor)
-  ) %>%
-  droplevels()
+  mutate(policy_status = trimws(as.character(policy_status))) %>%
+  filter(policy_status %in% c("A", "C"))
 
-# Prepare 2024 records to predict their 2025 status
-knn_2025_data <- insurance %>%
+# Prepare 2024 predictors for the 2025 forecast
+qda_2025_data <- insurance %>%
   filter(year == 2024) %>%
-  dplyr::select(insured_id, all_of(knn_predictors)) %>%
-  filter(complete.cases(.)) %>%
-  mutate(across(where(is.character), as.factor))
+  dplyr::select(insured_id, all_of(qda_predictors))
 
-# Keep only usable training observations
-knn_future_train <- knn_future_train %>%
-  filter(!is.na(policy_status))
-
-if (nrow(knn_future_train) == 0 || nrow(knn_2025_data) == 0) {
-  stop("There are not enough complete observations for 2025 prediction.")
+if (nrow(qda_future_train) == 0 || nrow(qda_2025_data) == 0) {
+  stop("There are not enough records to train the model or predict 2025.")
 }
 
-# Create matching dummy variables
-n_train <- nrow(knn_future_train)
+if (!all(c("A", "C") %in% qda_future_train$policy_status)) {
+  stop("The training data must contain both active (A) and cancelled (C) policies.")
+}
 
-combined_data <- bind_rows(
-  knn_future_train %>% dplyr::select(all_of(knn_predictors)),
-  knn_2025_data %>% dplyr::select(all_of(knn_predictors))
+# Convert numeric predictors and impute missing values using training medians
+for (v in qda_numeric_vars) {
+  qda_future_train[[v]] <- suppressWarnings(
+    as.numeric(as.character(qda_future_train[[v]]))
+  )
+  qda_2025_data[[v]] <- suppressWarnings(
+    as.numeric(as.character(qda_2025_data[[v]]))
+  )
+
+  median_value <- median(qda_future_train[[v]], na.rm = TRUE)
+
+  if (!is.finite(median_value)) {
+    stop(paste("Cannot calculate a training median for", v))
+  }
+
+  qda_future_train[[v]][is.na(qda_future_train[[v]])] <- median_value
+  qda_2025_data[[v]][is.na(qda_2025_data[[v]])] <- median_value
+}
+
+# Mark missing categorical values
+for (v in qda_categorical_vars) {
+  qda_future_train[[v]] <- as.character(qda_future_train[[v]])
+  qda_2025_data[[v]] <- as.character(qda_2025_data[[v]])
+
+  qda_future_train[[v]][is.na(qda_future_train[[v]])] <- "(Missing)"
+  qda_2025_data[[v]][is.na(qda_2025_data[[v]])] <- "(Missing)"
+}
+
+# Create shared indicator columns using reference-category coding
+n_train <- nrow(qda_future_train)
+
+qda_model_data <- bind_rows(
+  qda_future_train %>% dplyr::select(all_of(qda_predictors)),
+  qda_2025_data %>% dplyr::select(all_of(qda_predictors))
 )
 
-dummy_matrix <- model.matrix(~ . - 1, data = combined_data)
+qda_matrix <- model.matrix(~ ., data = qda_model_data)
+qda_matrix <- qda_matrix[
+  , colnames(qda_matrix) != "(Intercept)",
+  drop = FALSE
+]
 
-x_train <- dummy_matrix[1:n_train, , drop = FALSE]
-x_2025 <- dummy_matrix[(n_train + 1):nrow(dummy_matrix), , drop = FALSE]
+qda_x_train <- qda_matrix[seq_len(n_train), , drop = FALSE]
+qda_x_2025 <- qda_matrix[
+  (n_train + 1):nrow(qda_matrix),
+  ,
+  drop = FALSE
+]
 
-y_train <- knn_future_train$policy_status
+# Remove columns with no variation in the training data
+qda_sd <- apply(qda_x_train, 2, sd)
+keep_columns <- is.finite(qda_sd) & qda_sd > 0
 
-# Remove variables with zero variance
-variable_sd <- apply(x_train, 2, sd)
-keep_variables <- is.finite(variable_sd) & variable_sd > 0
+qda_x_train <- qda_x_train[, keep_columns, drop = FALSE]
+qda_x_2025 <- qda_x_2025[, keep_columns, drop = FALSE]
 
-x_train <- x_train[, keep_variables, drop = FALSE]
-x_2025 <- x_2025[, keep_variables, drop = FALSE]
+if (ncol(qda_x_train) == 0) {
+  stop("No usable predictor columns remain for QDA.")
+}
 
-# Standardise using training data only
-train_center <- colMeans(x_train)
-train_scale <- apply(x_train, 2, sd)
+# Standardize using training data only
+qda_centers <- colMeans(qda_x_train)
+qda_scales <- apply(qda_x_train, 2, sd)
 
-x_train <- scale(
-  x_train,
-  center = train_center,
-  scale = train_scale
+qda_x_train <- scale(
+  qda_x_train,
+  center = qda_centers,
+  scale = qda_scales
 )
 
-x_2025 <- scale(
-  x_2025,
-  center = train_center,
-  scale = train_scale
+qda_x_2025 <- scale(
+  qda_x_2025,
+  center = qda_centers,
+  scale = qda_scales
 )
 
-# Sample training data to reduce computation
-set.seed(seed)
+# Fit regularized QDA
+qda_group <- factor(qda_future_train$policy_status, levels = c("A", "C"))
 
-class_indices <- split(
-  seq_along(y_train),
-  y_train
+qda_2025_model <- klaR::rda(
+  x = qda_x_train,
+  grouping = qda_group,
+  gamma = 0.1,
+  lambda = 0.5
 )
 
-sample_indices <- unlist(
-  lapply(class_indices, function(i) {
-    sample(
-      i,
-      min(length(i), max(1, round(10000 * length(i) / length(y_train))))
-    )
-  })
+# Predict 2025 policy status and cancellation probabilities
+qda_2025_prediction <- predict(
+  qda_2025_model,
+  newdata = qda_x_2025
 )
 
-# Fit KNN and predict 2025 policy status
-knn_2025_prediction <- class::knn(
-  train = x_train[sample_indices, , drop = FALSE],
-  test = x_2025,
-  cl = y_train[sample_indices],
-  k = 5,
-  prob = TRUE
+qda_2025_results <- data.frame(
+  insured_id = qda_2025_data$insured_id,
+  Predicted_Status_2025 = as.character(qda_2025_prediction$class),
+  Cancellation_Probability =
+    qda_2025_prediction$posterior[, "C"]
 )
 
-# Calculate estimated cancellation probabilities
-predicted_class <- as.character(knn_2025_prediction)
-winning_probability <- attr(knn_2025_prediction, "prob")
+# Review predictions
+head(qda_2025_results)
 
-cancellation_probability <- ifelse(
-  predicted_class == "C",
-  winning_probability,
-  1 - winning_probability
-)
+table(qda_2025_results$Predicted_Status_2025)
 
-# Combine results
-knn_2025_results <- data.frame(
-  insured_id = knn_2025_data$insured_id,
-  Predicted_Status_2025 = predicted_class,
-  Cancellation_Probability = cancellation_probability
-)
-
-# Display predictions
-head(knn_2025_results)
-
-# Count predicted active and cancelled policies
-table(knn_2025_results$Predicted_Status_2025)
-
-# View the highest cancellation probabilities
-knn_2025_results %>%
+qda_2025_results %>%
   arrange(desc(Cancellation_Probability)) %>%
   head(10)
 ```
-<!-- The K-Nearest Neighbours (KNN) model was used to predict the policy status for 2025 based on the available 2024 policy information. The model predicted 159,530 policies as active (A) and 7,654 policies as cancelled (C). This means that the model estimates approximately 4.58% of the predicted policies will be cancelled in 2025, while the remaining 95.42% are expected to remain active. The cancellation probabilities provide an indication of the model's confidence in each prediction. For example, a cancellation probability of 1 indicates that all five nearest neighbours were classified as cancelled, while a probability of 0 indicates that none were classified as cancelled. The highest-risk policies can therefore be identified by sorting the results in descending order of cancellation probability. Overall, these predictions could help insurers identify policies with a higher estimated risk of cancellation and prioritise customer retention efforts. However, the results should be interpreted with caution because the KNN model achieved a relatively low sensitivity of 3.18% during model evaluation. Therefore, it may fail to identify many policies that will actually be cancelled. -->
+<!-- The Regularized QDA model was used to predict 2025 policy status based on historical year-to-next-year records and 2024 policy information. It predicted 150,792 policies as active (A) and 17,341 as cancelled (C), giving an estimated cancellation rate of 10.31%. The model’s cancellation probabilities estimate the likelihood of cancellation for each policy; ranking policies by these probabilities can help prioritise retention efforts. In evaluation, Regularized QDA achieved the highest sensitivity among the tested models (21.5%), but it still missed most cancellations. The 2025 predictions should therefore be treated as estimates, and model performance should be monitored as actual outcomes become available. -->
