@@ -2052,11 +2052,29 @@ gb_confusion_matrix <- table(
   Actual = gb_test$policy_status,
   Predicted = gb_pred
 )
-print(gb_confusion_matrix)
 
-# Calculate accuracy
-gb_accuracy <- sum(diag(gb_confusion_matrix)) / sum(gb_confusion_matrix)
-cat("Accuracy:", round(gb_accuracy, 4), "\n")
+
+# Confusion matrix cells
+TN <- gb_confusion_matrix["A", "A"]
+FP <- gb_confusion_matrix["A", "C"]
+FN <- gb_confusion_matrix["C", "A"]
+TP <- gb_confusion_matrix["C", "C"]
+
+
+
+# Avoid NaN when a denominator is zero
+safe_divide <- function(numerator, denominator) {
+  if (denominator == 0) NA_real_ else as.numeric(numerator / denominator)
+}
+
+gb_accuracy    <- safe_divide(TP + TN, TP + TN + FP + FN)
+gb_sensitivity <- safe_divide(TP, TP + FN)
+gb_specificity <- safe_divide(TN, TN + FP)
+gb_precision   <- safe_divide(TP, TP + FP)
+gb_f1          <- safe_divide(
+  2 * gb_precision * gb_sensitivity,
+  gb_precision + gb_sensitivity
+)
 
 gb_metrics <- data.frame(
   Model = "Gradient Boosting (XGBoost)",
@@ -2066,6 +2084,7 @@ gb_metrics <- data.frame(
   Precision = gb_precision,
   F1_Score = gb_f1
 )
+
 
 gb_metrics
 
