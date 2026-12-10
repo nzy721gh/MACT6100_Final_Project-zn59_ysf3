@@ -151,6 +151,7 @@ print(plot_category("claim_flag", "Policy status by claim flag"))
 # Numerical Variable by Policy Status
 
 ```
+
 ## EDA - Correlation between Variable and Status
 ```{r}
 insurance_corr <- insurance %>%
@@ -608,6 +609,7 @@ cat("\nMissing values:\n")
 print(sum(is.na(lda_train)))
 ```
 
+## Model 2, LDA fitting the model
 ```{r}
 # Identify factor predictors with fewer than two observed levels
 categorical_vars <- names(lda_train)[
@@ -639,7 +641,7 @@ print(lda_model)
 
 ```
 
-
+## Model 2, LDA model evaluation
 ```{r}
 # Identify predictors used by the fitted model
 lda_predictors <- setdiff(names(lda_train_clean), "policy_status")
@@ -699,7 +701,7 @@ lda_results <- data.frame(
 head(lda_results)
 ```
 
-
+## Model 2, LDA Confusion matrix
 ```{r}
 # Create the confusion matrix, retaining both status levels
 lda_confusion <- table(
@@ -736,12 +738,10 @@ lda_metrics <- data.frame(
 print(lda_metrics)
 
 ```
+# The LDA model achieved 90.55% accuracy and 99.83% specificity, indicating that it identifies active policies very accurately. However, its sensitivity was only 1.54%, meaning it detected very few actual cancellations. Its precision was 47.96%, while its F1-score was 2.99%. Overall, despite its high accuracy, the model has limited ability to identify cancelled policies, likely due to the imbalance between active and cancelled policies in the dataset.
 
-
-## Model 3 QDA
-# Model Preparation
+## Model 3, QDA Model Preparation
 ```{r}
-# Model 3 - Regularized QDA
 # Model Preparation
 
 qda_vars <- c(
@@ -818,7 +818,8 @@ qda_model <- klaR::rda(
 
 print(qda_model)
 ```
-# Testing
+
+# Model 3, QDA Testing
 ```{r}
 # Prepare and standardize test data
 
@@ -858,6 +859,7 @@ head(qda_results)
 
 ```
 
+## Model 3, QDA Confusion matrix
 ```{r}
 # Confusion matrix and performance metrics
 
@@ -905,8 +907,7 @@ qda_metrics <- data.frame(
 
 print(qda_metrics)
 ```
-
-
+# The Regularized Quadratic Discriminant Analysis model achieved 90.47% accuracy and 99.86% specificity, indicating strong performance in identifying active policies. However, its sensitivity was only 0.26%, meaning it detected very few actual cancellations. Its precision was 16.67%, while its F1-score was 0.52%. Overall, the model performs well at identifying active policies but is ineffective at detecting cancelled policies, likely due to the imbalance in the dataset.
 
 ## Model 4, KNN Data Preparation
 ```{r}
@@ -1224,8 +1225,9 @@ knn_metrics <- data.frame(
 
 print(knn_metrics)
 ```
+# The KNN model achieved 89.47% accuracy and 98.44% specificity, showing that it identifies active policies reasonably well. However, its sensitivity was only 3.18%, meaning it detected a small proportion of actual cancellations. Its precision was 17.54%, while its F1-score was 5.39%. Overall, KNN achieved the highest sensitivity and F1-score among the compared models, making it the best-performing model for identifying potential policy cancellations, although its cancellation detection ability remains limited.
 
-## Model 5 Random Forest
+## Model 5, Random Forest Model Preparation
 ```{r}
 # Model Preparation
 
@@ -1330,7 +1332,8 @@ print(dim(rf_train))
 
 
 ```
-# Fit the Random Forest model
+
+# Model 5, Random Forest Fitting the Model
 ```{r}
 
 rf_model <- ranger::ranger(
@@ -1350,7 +1353,7 @@ print(rf_model)
 sort(rf_model$variable.importance, decreasing = TRUE)
 ```
 
-# Test the Random Forest model 
+# Model 5, Random Forest Testing the model 
 ```{r}
 
 # Get the exact predictor names used by the fitted model
@@ -1418,7 +1421,7 @@ rf_results <- data.frame(
 
 ```
 
-
+## Model 5, Random Forest Confusion Matrix
 ```{r}
 # Confusion matrix
 rf_confusion <- table(
@@ -1466,6 +1469,7 @@ rf_metrics <- data.frame(
 
 print(rf_metrics)
 ```
+# The Random Forest model achieved an accuracy of 90.38% and a high specificity of 99.75%, indicating that it identifies active policies well. However, its sensitivity is very low at 0.36%, detecting only 64 of the 17,544 actual cancellations. Its precision is 13.22%, meaning many predicted cancellations are incorrect. Overall, the model struggles to identify cancelled policies, likely due to the imbalance between active and cancelled policies.
 
 ## Model 6, Decision Tree with Boosting Data Preparation
 ```{r}
@@ -1672,6 +1676,7 @@ xgb_metrics <- data.frame(
 
 print(xgb_metrics)
 ```
+# The XGBoost model achieved an accuracy of 90.55% and a high specificity of 99.93%, showing strong performance in identifying active policies. However, its sensitivity is only 0.55%, detecting just 96 of the 17,478 actual cancellations. Its precision is 44.86%, meaning fewer than half of its predicted cancellations are correct. Overall, despite its high accuracy, the model performs poorly at detecting cancelled policies due to the class imbalance.
 
 ## Model 7, SVM Data Preparation
 ```{r}
@@ -1851,10 +1856,9 @@ svm_metrics <- data.frame(
 
 print(svm_metrics)
 ```
+# The Support Vector Machine model achieved an accuracy of 90.55% and a high specificity of 99.98%, indicating that it identifies active policies very well. However, its sensitivity is extremely low at just 0.006%, detecting only 1 of the 17,478 actual cancellations. Its precision is also low at 3.57%, meaning most predicted cancellations are incorrect. Overall, the model is ineffective at identifying cancelled policies despite its high accuracy.
 
-
-## Model 8 - Gradient Boosting Model
-# Model Preparation
+## Model 8, Gradient Boosting Model - Model Preparation
 ```{r}
 
 
@@ -1957,7 +1961,7 @@ print(dim(gb_x_train))
 
 ```
 
-# Model Fitting
+# Model 8, Gradient Boosting Model - Model Fitting
 ```{r}
 gb_dtrain <- xgboost::xgb.DMatrix(
   data = gb_x_train,
@@ -1987,7 +1991,8 @@ print(gb_model)
 
 
 ```
-# Test the Gradient Boosting model
+
+# Model 8, Gradient Boosting Model - Testing the Model
 ```{r}
 # Prepare test data using the training preprocessing values
 gb_test <- test_data %>%
@@ -2045,7 +2050,8 @@ gb_results <- data.frame(
   Predicted = factor(gb_pred, levels = c("A", "C"))
 )
 ```
-# Confusion Matrix and Performance Metrics
+
+# Model 8, Gradient Boosting Model Confusion Matrix and Performance Metrics
 ```{r}
 
 # Predict probabilities and classify using a 0.5 threshold
@@ -2118,7 +2124,7 @@ abline(a = 0, b = 1, lty = 2, col = "gray")
 cat("Test AUC:", round(gb_auc, 4), "\n")
 cat("Test Gini:", round(gb_gini, 4), "\n")
 ```
-
+# The Gradient Boosting model achieved 90.57% accuracy and 99.95% specificity, showing that it was very effective at identifying active policies. However, its sensitivity was only 0.43%, meaning it detected very few actual cancellations. Its precision was 49.34%, with an F1-score of 0.85%. The ROC curve produced a test AUC of 0.6797 and a Gini coefficient of 0.3594, indicating a moderate ability to distinguish between active and cancelled policies. Overall, despite its high accuracy, the model has limited ability to identify policy cancellations.
 
 
 
@@ -2231,5 +2237,158 @@ ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
   theme_minimal() +
   theme(legend.position = "bottom")
 ```
+# The model comparison shows that all eight models achieve relatively high accuracy and specificity, but their ability to detect cancelled policies is generally poor. K-Nearest Neighbours (KNN) performs best in cancellation detection, achieving the highest sensitivity (3.2%) and F1-score (5.4%), although these values remain low. Logistic Regression and Gradient Boosting achieve slightly higher accuracy (90.6%), but have very low sensitivity. The ROC curves show that GLM and LDA have the highest AUC values (0.687), indicating the strongest overall ability to distinguish between active and cancelled policies among the models tested. Overall, KNN is the most suitable model based on sensitivity and F1-score, but further improvements are needed to reliably identify cancellations.
 
+## Summary
+# This project aims to predict motor insurance policy cancellation using historical insurance portfolio data. Exploratory data analysis was conducted to understand the dataset and examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. K-Nearest Neighbours (KNN) was identified as the best-performing model for cancellation detection, achieving the highest sensitivity (3.18%) and F1-score (5.39%). The selected model will also be used to predict potential policy cancellations for 2025, using historical policy information to support insurers in identifying cancellation risks.
 
+## Predicting future policy statuses
+```{r}
+## Predicting 2025 Policy Status Using KNN
+
+# Variables used by the KNN model
+knn_predictors <- c(
+  "policy_type", "business_type", "payment_frequency",
+  "bonus_score", "driver_age", "vehicle_age",
+  "fuel_type", "vehicle_value", "seats",
+  "power_to_weight_ratio", "vehicle_brand",
+  "municipality_type", "circulation_area"
+)
+
+# Check that 2024 data is available
+if (!any(insurance$year == 2024, na.rm = TRUE)) {
+  stop("2024 records are required to predict 2025.")
+}
+
+# Prepare consecutive-year training pairs:
+# predictors from year t, policy status from year t+1
+
+knn_future_train <- insurance %>%
+  arrange(insured_id, year) %>%
+  group_by(insured_id) %>%
+  mutate(
+    next_status = lead(policy_status),
+    next_year = lead(year)
+  ) %>%
+  ungroup() %>%
+  filter(
+    next_year == year + 1,
+    next_year <= 2024
+  ) %>%
+  dplyr::select(all_of(knn_predictors), next_status) %>%
+  rename(policy_status = next_status) %>%
+  filter(complete.cases(.)) %>%
+  mutate(
+    policy_status = factor(policy_status, levels = c("A", "C")),
+    across(where(is.character), as.factor)
+  ) %>%
+  droplevels()
+
+# Prepare 2024 records to predict their 2025 status
+knn_2025_data <- insurance %>%
+  filter(year == 2024) %>%
+  dplyr::select(insured_id, all_of(knn_predictors)) %>%
+  filter(complete.cases(.)) %>%
+  mutate(across(where(is.character), as.factor))
+
+# Keep only usable training observations
+knn_future_train <- knn_future_train %>%
+  filter(!is.na(policy_status))
+
+if (nrow(knn_future_train) == 0 || nrow(knn_2025_data) == 0) {
+  stop("There are not enough complete observations for 2025 prediction.")
+}
+
+# Create matching dummy variables
+n_train <- nrow(knn_future_train)
+
+combined_data <- bind_rows(
+  knn_future_train %>% dplyr::select(all_of(knn_predictors)),
+  knn_2025_data %>% dplyr::select(all_of(knn_predictors))
+)
+
+dummy_matrix <- model.matrix(~ . - 1, data = combined_data)
+
+x_train <- dummy_matrix[1:n_train, , drop = FALSE]
+x_2025 <- dummy_matrix[(n_train + 1):nrow(dummy_matrix), , drop = FALSE]
+
+y_train <- knn_future_train$policy_status
+
+# Remove variables with zero variance
+variable_sd <- apply(x_train, 2, sd)
+keep_variables <- is.finite(variable_sd) & variable_sd > 0
+
+x_train <- x_train[, keep_variables, drop = FALSE]
+x_2025 <- x_2025[, keep_variables, drop = FALSE]
+
+# Standardise using training data only
+train_center <- colMeans(x_train)
+train_scale <- apply(x_train, 2, sd)
+
+x_train <- scale(
+  x_train,
+  center = train_center,
+  scale = train_scale
+)
+
+x_2025 <- scale(
+  x_2025,
+  center = train_center,
+  scale = train_scale
+)
+
+# Sample training data to reduce computation
+set.seed(seed)
+
+class_indices <- split(
+  seq_along(y_train),
+  y_train
+)
+
+sample_indices <- unlist(
+  lapply(class_indices, function(i) {
+    sample(
+      i,
+      min(length(i), max(1, round(10000 * length(i) / length(y_train))))
+    )
+  })
+)
+
+# Fit KNN and predict 2025 policy status
+knn_2025_prediction <- class::knn(
+  train = x_train[sample_indices, , drop = FALSE],
+  test = x_2025,
+  cl = y_train[sample_indices],
+  k = 5,
+  prob = TRUE
+)
+
+# Calculate estimated cancellation probabilities
+predicted_class <- as.character(knn_2025_prediction)
+winning_probability <- attr(knn_2025_prediction, "prob")
+
+cancellation_probability <- ifelse(
+  predicted_class == "C",
+  winning_probability,
+  1 - winning_probability
+)
+
+# Combine results
+knn_2025_results <- data.frame(
+  insured_id = knn_2025_data$insured_id,
+  Predicted_Status_2025 = predicted_class,
+  Cancellation_Probability = cancellation_probability
+)
+
+# Display predictions
+head(knn_2025_results)
+
+# Count predicted active and cancelled policies
+table(knn_2025_results$Predicted_Status_2025)
+
+# View the highest cancellation probabilities
+knn_2025_results %>%
+  arrange(desc(Cancellation_Probability)) %>%
+  head(10)
+```
+# The K-Nearest Neighbours (KNN) model was used to predict the policy status for 2025 based on the available 2024 policy information. The model predicted 159,530 policies as active (A) and 7,654 policies as cancelled (C). This means that the model estimates approximately 4.58% of the predicted policies will be cancelled in 2025, while the remaining 95.42% are expected to remain active. The cancellation probabilities provide an indication of the model's confidence in each prediction. For example, a cancellation probability of 1 indicates that all five nearest neighbours were classified as cancelled, while a probability of 0 indicates that none were classified as cancelled. The highest-risk policies can therefore be identified by sorting the results in descending order of cancellation probability. Overall, these predictions could help insurers identify policies with a higher estimated risk of cancellation and prioritise customer retention efforts. However, the results should be interpreted with caution because the KNN model achieved a relatively low sensitivity of 3.18% during model evaluation. Therefore, it may fail to identify many policies that will actually be cancelled.
