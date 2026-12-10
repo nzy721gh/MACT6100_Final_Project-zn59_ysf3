@@ -2039,6 +2039,11 @@ if (length(missing_cols) > 0) {
 }
 
 gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
+
+gb_results <- data.frame(
+  Actual = factor(gb_test$policy_status, levels = c("A", "C")),
+  Predicted = factor(gb_pred, levels = c("A", "C"))
+)
 ```
 # Confusion Matrix and Performance Metrics
 ```{r}
@@ -2119,8 +2124,7 @@ cat("Test Gini:", round(gb_gini, 4), "\n")
 
 ## Comparison between Models
 ```{r}
-## Final comparison between models
-
+# Final comparison between models
 model_comparison <- bind_rows(
   glm_metrics,
   lda_metrics,
@@ -2133,7 +2137,6 @@ model_comparison <- bind_rows(
 ) %>%
   arrange(desc(F1_Score))
 
-# Display metrics to three decimal places
 model_comparison %>%
   mutate(
     across(
@@ -2162,69 +2165,71 @@ model_comparison %>%
   theme_minimal() +
   theme(legend.position = "bottom")
 
-
-## ROC curves and AUC comparison
-## The SVM is left out because its current code saves predicted classes, not probabilities or decision scores.
-
-roc_models <- list(
-  "Logistic Regression" = glm_results,
-  "LDA" = lda_results,
-  "QDA" = qda_results,
-  "KNN" = knn_results,
-  "Random Forest" = rf_results,
-  "XGBoost" = xgb_results,
-  "Gradient Boosting" = gb_results
+# Refit SVM with probability estimates for the ROC curve
+set.seed(seed)
+svm_roc_model <- e1071::svm(
+  policy_status ~ .,
+  data = svm_train_sample,
+  kernel = "linear",
+  cost = 1,
+  scale = TRUE,
+  probability = TRUE
 )
 
-# Use each results table's probability column
-probability_columns <- c(
-  "Probability",
-  "Probability_C",
-  "Probability_C",
-  "Probability_C",
-  "Probability_C",
-  "Probability_C",
-  "Probability_C"
+svm_roc_prediction <- predict(
+  svm_roc_model,
+  newdata = svm_test,
+  probability = TRUE
 )
 
-roc_objects <- lapply(seq_along(roc_models), function(i) {
-  results <- roc_models[[i]]
+svm_prob <- attr(svm_roc_prediction, "probabilities")[, "C"]
 
-  pROC::roc(
-    response = results$Actual,
-    predictor = results[[probability_columns[i]]],
-    levels = c("A", "C"),
-    direction = "<",
-    quiet = TRUE
-  )
-})
+# Combine each model's actual outcomes and probability of cancellation
+roc_data <- bind_rows(
+  tibble(Model = "GLM", Truth = glm_results$Actual, Score = glm_results$Probability),
+  tibble(Model = "LDA", Truth = lda_results$Actual, Score = lda_results$Probability_C),
+  tibble(Model = "QDA", Truth = qda_results$Actual, Score = qda_results$Probability_C),
+  tibble(Model = "KNN", Truth = knn_results$Actual, Score = knn_results$Probability_C),
+  tibble(Model = "Random Forest", Truth = rf_results$Actual, Score = rf_results$Probability_C),
+  tibble(Model = "XGBoost", Truth = xgb_results$Actual, Score = xgb_results$Probability_C),
+  tibble(Model = "SVM", Truth = svm_test$policy_status, Score = svm_prob),
+  tibble(Model = "Gradient Boosting", Truth = gb_test$policy_status, Score = gb_prob)
+)
 
-names(roc_objects) <- names(roc_models)
+# Calculate ROC curves and AUC
+roc_plot_data <- roc_data %>%
+  group_by(Model) %>%
+  group_modify(~ {
+    roc_result <- pROC::roc(
+      response = .x$Truth,
+      predictor = .x$Score,
+      levels = c("A", "C"),
+      direction = "<",
+      quiet = TRUE
+    )
 
-# Plot all ROC curves together
-pROC::ggroc(roc_objects, legacy.axes = TRUE, linewidth = 1) +
-  geom_abline(
-    intercept = 0,
-    slope = 1,
-    linetype = "dashed",
-    colour = "gray50"
-  ) +
+    tibble(
+      FPR = 1 - roc_result$specificities,
+      TPR = roc_result$sensitivities,
+      AUC = as.numeric(pROC::auc(roc_result))
+    )
+  }) %>%
+  ungroup() %>%
+  mutate(Legend = paste0(Model, " (AUC = ", sprintf("%.3f", AUC), ")"))
+
+# Plot ROC curves
+ggplot(roc_plot_data, aes(x = FPR, y = TPR, color = Legend)) +
+  geom_line(linewidth = 1) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray") +
+  coord_equal() +
   labs(
-    title = "ROC Curves for Policy Cancellation Models",
+    title = "ROC Curve Comparison",
     x = "False Positive Rate",
     y = "True Positive Rate",
-    colour = "Model"
+    color = "Model"
   ) +
-  theme_minimal()
-
-# Compare AUC values
-auc_comparison <- data.frame(
-  Model = names(roc_objects),
-  AUC = sapply(roc_objects, function(x) as.numeric(pROC::auc(x)))
-) %>%
-  arrange(desc(AUC))
-
-print(auc_comparison)
+  theme_minimal() +
+  theme(legend.position = "bottom")
 ```
 
 
