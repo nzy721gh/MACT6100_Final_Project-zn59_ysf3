@@ -855,6 +855,10 @@ qda_results <- data.frame(
 )
 
 head(qda_results)
+
+```
+
+```{r}
 # Confusion matrix and performance metrics
 
 qda_confusion <- table(
@@ -1247,7 +1251,7 @@ rf_categorical_vars <- c(
 rf_all_predictors <- c(rf_numeric_vars, rf_categorical_vars)
 
 rf_train <- train_data %>%
-  select(policy_status, all_of(rf_all_predictors)) %>%
+  dplyr::select(policy_status, all_of(rf_all_predictors)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -1337,7 +1341,7 @@ rf_model <- ranger::ranger(
   importance = "impurity",
   probability = TRUE,
   respect.unordered.factors = "order",
-  seed = 123
+  seed = seed
 )
 
 print(rf_model)
@@ -1364,7 +1368,7 @@ if (length(missing_vars) > 0) {
 
 # Prepare test data
 rf_test <- test_data %>%
-  select(policy_status, all_of(rf_required)) %>%
+  dplyr::select(policy_status, all_of(rf_required)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -1410,6 +1414,12 @@ rf_results <- data.frame(
   Probability_C = rf_prediction$predictions[, "C"]
 )
 
+
+
+```
+
+
+```{r}
 # Confusion matrix
 rf_confusion <- table(
   Actual = rf_results$Actual,
@@ -1455,7 +1465,6 @@ rf_metrics <- data.frame(
 )
 
 print(rf_metrics)
-
 ```
 
 ## Model 6, Decision Tree with Boosting Data Preparation
@@ -1871,7 +1880,7 @@ gb_categorical_vars <- c(
 gb_all_predictors <- c(gb_numeric_vars, gb_categorical_vars)
 
 gb_train <- train_data %>%
-  select(policy_status, all_of(gb_all_predictors)) %>%
+  dplyr::select(policy_status, all_of(gb_all_predictors)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -1965,7 +1974,7 @@ gb_params <- list(
   min_child_weight = 5
 )
 
-set.seed(123)
+set.seed(seed)
 
 gb_model <- xgboost::xgb.train(
   params = gb_params,
@@ -1975,11 +1984,14 @@ gb_model <- xgboost::xgb.train(
 )
 
 print(gb_model)
+
+
 ```
 # Test the Gradient Boosting model
 ```{r}
+# Prepare test data using the training preprocessing values
 gb_test <- test_data %>%
-  select(policy_status, all_of(gb_predictors)) %>%
+  dplyr::select(policy_status, all_of(gb_predictors)) %>%
   mutate(
     policy_status = trimws(as.character(policy_status)),
     across(
@@ -1990,102 +2002,134 @@ gb_test <- test_data %>%
   ) %>%
   filter(policy_status %in% c("A", "C"))
 
-if (nrow(gb_test) == 0) {
-  stop("No test observations with policy status A or C were found.")
-}
-
-# Impute missing numeric values with training medians
+# Impute numeric values using training medians
 for (v in gb_numeric_vars) {
   gb_test[[v]][is.na(gb_test[[v]])] <- gb_medians[[v]]
 }
 
-# Map missing or unseen categories to Other
+# Impute missing categories, map unseen categories to "(Other)",
+# then apply the training factor levels
 for (v in gb_categorical_vars) {
   values <- as.character(gb_test[[v]])
-  unknown <- !is.na(values) & !values %in% gb_levels[[v]]
-  values[is.na(values) | unknown] <- "(Other)"
+  values[is.na(values)] <- gb_modes[[v]]
 
+  values[!values %in% gb_levels[[v]]] <- "(Other)"
   gb_test[[v]] <- factor(values, levels = gb_levels[[v]])
 }
 
-# Create the test matrix
+gb_test$policy_status <- factor(gb_test$policy_status, levels = c("A", "C"))
+
+# Create a test matrix with the same columns and order as the training matrix
 gb_x_test <- model.matrix(
   ~ . - 1,
   data = gb_test[, gb_predictors, drop = FALSE]
 )
 
-# Align test columns with training columns
-missing_columns <- setdiff(colnames(gb_x_train), colnames(gb_x_test))
-
-if (length(missing_columns) > 0) {
-  zero_columns <- matrix(
-    0,
-    nrow = nrow(gb_x_test),
-    ncol = length(missing_columns),
-    dimnames = list(NULL, missing_columns)
+missing_cols <- setdiff(colnames(gb_x_train), colnames(gb_x_test))
+if (length(missing_cols) > 0) {
+  gb_x_test <- cbind(
+    gb_x_test,
+    matrix(
+      0,
+      nrow = nrow(gb_x_test),
+      ncol = length(missing_cols),
+      dimnames = list(NULL, missing_cols)
+    )
   )
-  gb_x_test <- cbind(gb_x_test, zero_columns)
 }
 
 gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
+```
+# Confusion Matrix and Performance Metrics
+```{r}
+# Predict probabilities and classify using a 0.5 threshold
+gb_prob <- predict(gb_model, newdata = gb_x_test)
+gb_pred <- factor(ifelse(gb_prob >= 0.5, "C", "A"), levels = c("A", "C"))
 
-# Predict
-gb_dtest <- xgboost::xgb.DMatrix(data = gb_x_test)
-gb_probability_C <- predict(gb_model, gb_dtest)
-gb_predicted_class <- ifelse(gb_probability_C >= 0.5, "C", "A")
+# Confusion matrix: rows are actual classes; columns are predicted classes
+gb_confusion_matrix <- table(
+  Actual = gb_test$policy_status,
+  Predicted = gb_pred
+)
+print(gb_confusion_matrix)
 
-gb_results <- data.frame(
-  Actual = factor(gb_test$policy_status, levels = c("A", "C")),
-  Predicted = factor(gb_predicted_class, levels = c("A", "C")),
-  Probability_C = gb_probability_C
+# Calculate accuracy
+gb_accuracy <- sum(diag(gb_confusion_matrix)) / sum(gb_confusion_matrix)
+cat("Accuracy:", round(gb_accuracy, 4), "\n")
+
+gb_metrics
+
+# Gini Plot
+# ROC curve and Gini coefficient
+roc_gb <- pROC::roc(
+  response = gb_test$policy_status,
+  predictor = gb_prob,
+  levels = c("A", "C"),
+  direction = "<",
+  quiet = TRUE
 )
 
-# Confusion matrix
-gb_confusion <- table(
-  Actual = gb_results$Actual,
-  Predicted = gb_results$Predicted
+gb_auc  <- as.numeric(pROC::auc(roc_gb))
+gb_gini <- 2 * gb_auc - 1
+
+# Plot ROC curve
+plot(
+  roc_gb,
+  col = "steelblue",
+  lwd = 2,
+  main = sprintf("Gradient Boosting ROC Curve (Gini = %.3f)", gb_gini)
 )
+abline(a = 0, b = 1, lty = 2, col = "gray")
 
-print(gb_confusion)
-
-# Performance metrics
-safe_divide <- function(numerator, denominator) {
-  if (denominator == 0) NA_real_ else numerator / denominator
-}
-
-gb_accuracy <- mean(gb_results$Actual == gb_results$Predicted)
-
-gb_sensitivity <- safe_divide(
-  gb_confusion["C", "C"],
-  sum(gb_confusion["C", ])
-)
-
-gb_specificity <- safe_divide(
-  gb_confusion["A", "A"],
-  sum(gb_confusion["A", ])
-)
-
-gb_precision <- safe_divide(
-  gb_confusion["C", "C"],
-  sum(gb_confusion[, "C"])
-)
-
-gb_f1 <- safe_divide(
-  2 * gb_precision * gb_sensitivity,
-  gb_precision + gb_sensitivity
-)
-
-gb_metrics <- data.frame(
-  Model = "Gradient Boosting (XGBoost)",
-  Accuracy = gb_accuracy,
-  Sensitivity = gb_sensitivity,
-  Specificity = gb_specificity,
-  Precision = gb_precision,
-  F1_Score = gb_f1
-)
-
-print(gb_metrics)
-
+cat("Test AUC:", round(gb_auc, 4), "\n")
+cat("Test Gini:", round(gb_gini, 4), "\n")
 ```
 
 
+
+
+## Comparison between Models
+```{r}
+## Final comparison between models
+
+model_comparison <- bind_rows(
+  glm_metrics,
+  lda_metrics,
+  qda_metrics,
+  knn_metrics,
+  rf_metrics,
+  xgb_metrics,
+  svm_metrics,
+  gb_metrics
+) %>%
+  arrange(desc(F1_Score))
+
+# Display metrics to three decimal places
+model_comparison %>%
+  mutate(
+    across(
+      c(Accuracy, Sensitivity, Specificity, Precision, F1_Score),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  print()
+
+# Plot model performance
+model_comparison %>%
+  dplyr::select(Model, Accuracy, Sensitivity, Specificity, Precision, F1_Score) %>%
+  pivot_longer(
+    cols = -Model,
+    names_to = "Metric",
+    values_to = "Score"
+  ) %>%
+  ggplot(aes(x = reorder(Model, Score), y = Score, fill = Metric)) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(
+    title = "Comparison of Model Performance",
+    x = "Model",
+    y = "Score"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
