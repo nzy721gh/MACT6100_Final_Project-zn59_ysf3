@@ -1982,8 +1982,6 @@ dl_nn_test <- as.data.frame(dl_x_test)
 stopifnot(identical(names(dl_nn_train)[-1], names(dl_nn_test)))
 stopifnot(all(is.finite(as.matrix(dl_nn_train))))
 
-# Downsample to at most 500 rows from each class
-set.seed(seed)
 
 dl_cancelled_rows <- which(dl_nn_train$cancelled == 1)
 dl_active_rows <- which(dl_nn_train$cancelled == 0)
@@ -2099,8 +2097,47 @@ caret::confusionMatrix(
 
 
 # Comparison between Models
-```{r}
 
+```{r}
+# Confusion Matrix Between Models
+model_results <- list(
+  "Logistic Regression" = glm_results,
+  "LDA" = lda_results,
+  "QDA" = qda_results,
+  "KNN" = knn_results,
+  "Random Forest" = rf_results,
+  "XGBoost" = xgb_results,
+  "SVM" = svm_results,
+  "Deep Learning" = dl_results
+)
+
+# Add this line if you also want Gradient Boosting
+# model_results[["Gradient Boosting"]] <- gb_results
+
+combined_confusion <- dplyr::bind_rows(
+  lapply(names(model_results), function(model_name) {
+    results <- model_results[[model_name]]
+
+    actual <- factor(results$Actual, levels = c("A", "C"))
+    predicted <- factor(results$Predicted, levels = c("A", "C"))
+
+    cm <- table(Actual = actual, Predicted = predicted)
+
+    data.frame(
+      Model = model_name,
+      TN = unname(cm["A", "A"]),
+      FP = unname(cm["A", "C"]),
+      FN = unname(cm["C", "A"]),
+      TP = unname(cm["C", "C"])
+    )
+  })
+)
+
+combined_confusion
+
+```
+
+```{r}
 # Final comparison between models
 model_comparison <- bind_rows(
   glm_metrics,
