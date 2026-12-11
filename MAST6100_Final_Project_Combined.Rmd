@@ -22,6 +22,8 @@ library(pROC)
 library(tidymodels)
 library(dplyr)
 library(klaR)
+library(keras3)
+library(neuralnet)
 ```
 
 # User Defined Value
@@ -772,6 +774,7 @@ print(lda_metrics)
 # Model 3 -  Quadratic Discriminant Analysis
 ## Model 3 QDA - Model Preparation
 ```{r}
+set.seed(seed)
 qda_vars <- c(
   "policy_type",
   "business_type",
@@ -843,7 +846,13 @@ qda_matrix <- qda_matrix[
   , colnames(qda_matrix) != "(Intercept)",
   drop = FALSE
 ]
-
+# Split the shared dummy-variable matrix back into training and test rows
+qda_x_train <- qda_matrix[seq_len(qda_n_train), , drop = FALSE]
+qda_x_test  <- qda_matrix[
+  (qda_n_train + 1L):nrow(qda_matrix),
+  ,
+  drop = FALSE
+]
 # Remove columns with no variation in the training data
 keep_cols <- apply(qda_x_train, 2, sd) > 0
 qda_x_train <- qda_x_train[, keep_cols, drop = FALSE]
@@ -895,7 +904,7 @@ head(qda_results)
 ## Model 3, QDA Confusion matrix
 ```{r}
 # Confusion matrix and performance metrics
-
+set.seed(seed)
 qda_confusion <- table(
   Actual = qda_results$Actual,
   Predicted = qda_results$Predicted
@@ -940,7 +949,7 @@ qda_metrics <- data.frame(
 
 print(qda_metrics)
 ```
-<!-- The Regularized Quadratic Discriminant Analysis model achieved 83.58% accuracy and 90.04% specificity, showing that it identified active policies more reliably than cancelled policies. Its **21.51% sensitivity** indicates that it detected only a limited share of cancellations. Precision was 18.36%, and the F1-score was 19.81%, reflecting weak overall performance on the cancellation class. The gap between specificity and sensitivity suggests the model may be affected by the imbalance between active and cancelled policies. -->
+<!-- The Regularized Quadratic Discriminant Analysis model achieved 83.57% accuracy and 90.04% specificity, showing that it identified active policies more reliably than cancelled policies. Its **21.51% sensitivity** indicates that it detected only a limited share of cancellations. Precision was 18.36%, and the F1-score was 19.81%, reflecting weak overall performance on the cancellation class. The gap between specificity and sensitivity suggests the model may be affected by the imbalance between active and cancelled policies. -->
 
 ## Model 4 K-Nearest Neighbours
 # Model 4 KNN - Data Preparation
@@ -1504,8 +1513,8 @@ print(rf_metrics)
 ```
 <!-- The Random Forest model achieved an accuracy of 90.38% and a high specificity of 99.75%, indicating that it identifies active policies well. However, its sensitivity is very low at 0.36%, detecting only 64 of the 17,544 actual cancellations. Its precision is 13.22%, meaning many predicted cancellations are incorrect. Overall, the model struggles to identify cancelled policies, likely due to the imbalance between active and cancelled policies. -->
 
-# Model 6 Decision Tree with Boosting Data 
-## Model 6 Decision Tree with Boosting Data - Data Preparation
+# Model 6 XGBoost 
+## Model 6 XGBoost - Data Preparation
 ```{r}
 # Select the same predictors used in GLM and LDA
 
@@ -1569,7 +1578,7 @@ xgb_test <- xgb_test %>%
   filter(complete.cases(.))
 ```
 
-## Model 6 Decision Tree with Boosting - Converting categorical variables to numerical variables
+## Model 6 XGBoost - Converting categorical variables to numerical variables
 ```{r}
 # Combine datasets to ensure matching dummy variables
 
@@ -1600,7 +1609,7 @@ xgb_test_matrix <- xgb_matrix[
 xgb_train_label <- as.integer(xgb_train$policy_status == "C")
 ```
 
-## Model 6 Decision Tree with Boosting - Fitting the model
+## Model 6 XGBoost - Fitting the model
 ```{r}
 set.seed(seed)
 
@@ -1635,7 +1644,7 @@ xgb_model <- xgb.train(
 )
 ```
 
-## Model 6 Decision Tree with Boosting - generating predictions
+## Model 6 XGBoost - generating predictions
 ```{r}
 # Predict cancellation probabilities
 
@@ -1659,7 +1668,7 @@ xgb_results <- data.frame(
 head(xgb_results)
 ```
 
-## Model 6 Decision Tree with Boosting - evaluating the model
+## Model 6 XGBoost - evaluating the model
 ```{r}
 # Confusion matrix
 
@@ -1893,276 +1902,137 @@ print(svm_metrics)
 ```
 <!-- The Support Vector Machine model achieved an accuracy of 90.55% and a high specificity of 99.98%, indicating that it identifies active policies very well. However, its sensitivity is extremely low at just 0.006%, detecting only 1 of the 17,478 actual cancellations. Its precision is also low at 3.57%, meaning most predicted cancellations are incorrect. Overall, the model is ineffective at identifying cancelled policies despite its high accuracy. -->
 
-# Model 8 Gradient Boosting Model (GBM)
-## Model 8 GBM - Model Preparation
+
+
+# Model 8 Deep Learning Model
 ```{r}
-
-
-gb_numeric_vars <- c(
-  "bonus_score",
-  "driver_age",
-  "vehicle_age",
-  "vehicle_value",
-  "seats",
-  "power_to_weight_ratio"
+set.seed(seed)
+# Prepare network data
+dl_nn_train <- data.frame(
+  cancelled = as.numeric(dl_y_train),
+  as.data.frame(dl_x_train)
 )
 
-gb_categorical_vars <- c(
-  "policy_type",
-  "business_type",
-  "payment_frequency",
-  "fuel_type",
-  "vehicle_brand",
-  "municipality_type",
-  "circulation_area"
+dl_nn_test <- as.data.frame(dl_x_test)
+
+# Check that train and test predictors match
+stopifnot(identical(names(dl_nn_train)[-1], names(dl_nn_test)))
+stopifnot(all(is.finite(as.matrix(dl_nn_train))))
+
+# Downsample to at most 500 rows from each class
+set.seed(seed)
+
+dl_cancelled_rows <- which(dl_nn_train$cancelled == 1)
+dl_active_rows <- which(dl_nn_train$cancelled == 0)
+
+dl_n_each <- min(
+  20000,
+  length(dl_cancelled_rows),
+  length(dl_active_rows)
 )
 
-gb_all_predictors <- c(gb_numeric_vars, gb_categorical_vars)
-
-gb_train <- train_data %>%
-  dplyr::select(policy_status, all_of(gb_all_predictors)) %>%
-  mutate(
-    policy_status = trimws(as.character(policy_status)),
-    across(
-      all_of(gb_numeric_vars),
-      ~ suppressWarnings(as.numeric(as.character(.x)))
-    ),
-    across(all_of(gb_categorical_vars), as.character)
-  ) %>%
-  filter(policy_status %in% c("A", "C"))
-
-cat("Policy status distribution:\n")
-print(table(gb_train$policy_status))
-
-if (!all(c("A", "C") %in% gb_train$policy_status)) {
-  stop("Training data must contain observations for both A and C.")
-}
-
-# Remove predictors that are entirely missing
-gb_predictors <- gb_all_predictors[
-  !sapply(gb_train[gb_all_predictors], function(x) all(is.na(x)))
-]
-
-gb_numeric_vars <- intersect(gb_numeric_vars, gb_predictors)
-gb_categorical_vars <- intersect(gb_categorical_vars, gb_predictors)
-
-# Impute numeric missing values with training medians
-gb_medians <- sapply(
-  gb_numeric_vars,
-  function(v) median(gb_train[[v]], na.rm = TRUE)
+dl_sample_rows <- c(
+  sample(dl_cancelled_rows, dl_n_each),
+  sample(dl_active_rows, dl_n_each)
 )
 
-for (v in gb_numeric_vars) {
-  gb_train[[v]][is.na(gb_train[[v]])] <- gb_medians[[v]]
+dl_nn_train_balanced <- dl_nn_train[dl_sample_rows, ]
+
+# Fit a smaller network with two hidden layers
+dl_model <- neuralnet::neuralnet(
+  cancelled ~ .,
+  data = dl_nn_train_balanced,
+  hidden = c(4, 2),
+  act.fct = "logistic",
+  linear.output = FALSE,
+  err.fct = "ce",
+  algorithm = "rprop+",
+  threshold = 0.5,
+  stepmax = 50000,
+  lifesign = "minimal"
+)
+
+# Check that training produced weights before predicting
+if (is.null(dl_model$weights) || is.null(dl_model$weights[[1]])) {
+  stop("The neural network did not converge. Check the training output.")
 }
 
-# Impute missing categories and combine rare categories
-get_mode <- function(x) {
-  x <- x[!is.na(x)]
-  names(sort(table(x), decreasing = TRUE))[1]
-}
+# Predict on the full, unchanged test set
+dl_probability_C <- as.numeric(
+  predict(dl_model, newdata = dl_nn_test)[, 1]
+)
 
-gb_modes <- list()
-gb_levels <- list()
-
-for (v in gb_categorical_vars) {
-  values <- as.character(gb_train[[v]])
-  gb_modes[[v]] <- get_mode(values)
-  values[is.na(values)] <- gb_modes[[v]]
-
-  # Combine categories with fewer than 10 training observations
-  category_counts <- table(values)
-  rare_categories <- names(category_counts[category_counts < 10])
-  values[values %in% rare_categories] <- "(Other)"
-
-  gb_levels[[v]] <- unique(c(values, "(Other)"))
-  gb_train[[v]] <- factor(values, levels = gb_levels[[v]])
-}
-
-gb_train$policy_status <- factor(
-  gb_train$policy_status,
+dl_pred <- factor(
+  ifelse(dl_probability_C >= 0.5, "C", "A"),
   levels = c("A", "C")
 )
 
-# Convert predictors to a numeric one-hot encoded matrix
-gb_x_train <- model.matrix(
-  ~ . - 1,
-  data = gb_train[, gb_predictors, drop = FALSE]
+dl_results <- data.frame(
+  Actual = factor(dl_test$policy_status, levels = c("A", "C")),
+  Predicted = dl_pred,
+  Probability_C = dl_probability_C
 )
-
-gb_y_train <- as.integer(gb_train$policy_status == "C")
-
-cat("Training matrix dimensions:\n")
-print(dim(gb_x_train))
 
 ```
 
-## Model 8 GBM - Model Fitting
-```{r}
-gb_dtrain <- xgboost::xgb.DMatrix(
-  data = gb_x_train,
-  label = gb_y_train
+## Model 8 DL - Performance and Confusion Matrix
+```{R}
+# Calculate performance metrics
+dl_cm <- table(
+  Actual = dl_results$Actual,
+  Predicted = dl_results$Predicted
 )
 
-gb_params <- list(
-  objective = "binary:logistic",
-  eval_metric = "logloss",
-  eta = 0.05,
-  max_depth = 4,
-  subsample = 0.8,
-  colsample_bytree = 0.8,
-  min_child_weight = 5
-)
+dl_TN <- dl_cm["A", "A"]
+dl_FP <- dl_cm["A", "C"]
+dl_FN <- dl_cm["C", "A"]
+dl_TP <- dl_cm["C", "C"]
 
-set.seed(seed)
-
-gb_model <- xgboost::xgb.train(
-  params = gb_params,
-  data = gb_dtrain,
-  nrounds = 300,
-  verbose = 0
-)
-
-print(gb_model)
-
-
-```
-
-## Model 8 GBM - Testing the Model
-```{r}
-# Prepare test data using the training preprocessing values
-gb_test <- test_data %>%
-  dplyr::select(policy_status, all_of(gb_predictors)) %>%
-  mutate(
-    policy_status = trimws(as.character(policy_status)),
-    across(
-      all_of(gb_numeric_vars),
-      ~ suppressWarnings(as.numeric(as.character(.x)))
-    ),
-    across(all_of(gb_categorical_vars), as.character)
-  ) %>%
-  filter(policy_status %in% c("A", "C"))
-
-# Impute numeric values using training medians
-for (v in gb_numeric_vars) {
-  gb_test[[v]][is.na(gb_test[[v]])] <- gb_medians[[v]]
-}
-
-# Impute missing categories, map unseen categories to "(Other)",
-# then apply the training factor levels
-for (v in gb_categorical_vars) {
-  values <- as.character(gb_test[[v]])
-  values[is.na(values)] <- gb_modes[[v]]
-
-  values[!values %in% gb_levels[[v]]] <- "(Other)"
-  gb_test[[v]] <- factor(values, levels = gb_levels[[v]])
-}
-
-gb_test$policy_status <- factor(gb_test$policy_status, levels = c("A", "C"))
-
-# Create a test matrix with the same columns and order as the training matrix
-gb_x_test <- model.matrix(
-  ~ . - 1,
-  data = gb_test[, gb_predictors, drop = FALSE]
-)
-
-missing_cols <- setdiff(colnames(gb_x_train), colnames(gb_x_test))
-if (length(missing_cols) > 0) {
-  gb_x_test <- cbind(
-    gb_x_test,
-    matrix(
-      0,
-      nrow = nrow(gb_x_test),
-      ncol = length(missing_cols),
-      dimnames = list(NULL, missing_cols)
-    )
-  )
-}
-
-gb_x_test <- gb_x_test[, colnames(gb_x_train), drop = FALSE]
-
-gb_results <- data.frame(
-  Actual = factor(gb_test$policy_status, levels = c("A", "C")),
-  Predicted = factor(gb_pred, levels = c("A", "C")),
-  Probability_C = as.numeric(gb_probability_C)
-)
-```
-
-## Model 8 GBM - Confusion Matrix and Performance Metrics
-```{r}
-
-# Predict probabilities and classify using a 0.5 threshold
-gb_prob <- predict(gb_model, newdata = gb_x_test)
-gb_pred <- factor(ifelse(gb_prob >= 0.5, "C", "A"), levels = c("A", "C"))
-
-# Confusion matrix: rows are actual classes; columns are predicted classes
-gb_confusion_matrix <- table(
-  Actual = gb_test$policy_status,
-  Predicted = gb_pred
-)
-
-
-# Confusion matrix cells
-TN <- gb_confusion_matrix["A", "A"]
-FP <- gb_confusion_matrix["A", "C"]
-FN <- gb_confusion_matrix["C", "A"]
-TP <- gb_confusion_matrix["C", "C"]
-
-
-
-# Avoid NaN when a denominator is zero
-safe_divide <- function(numerator, denominator) {
+dl_safe_divide <- function(numerator, denominator) {
   if (denominator == 0) NA_real_ else as.numeric(numerator / denominator)
 }
 
-gb_accuracy    <- safe_divide(TP + TN, TP + TN + FP + FN)
-gb_sensitivity <- safe_divide(TP, TP + FN)
-gb_specificity <- safe_divide(TN, TN + FP)
-gb_precision   <- safe_divide(TP, TP + FP)
-gb_f1          <- safe_divide(
-  2 * gb_precision * gb_sensitivity,
-  gb_precision + gb_sensitivity
+dl_accuracy <- dl_safe_divide(
+  dl_TP + dl_TN, dl_TP + dl_TN + dl_FP + dl_FN
+)
+dl_sensitivity <- dl_safe_divide(dl_TP, dl_TP + dl_FN)
+dl_specificity <- dl_safe_divide(dl_TN, dl_TN + dl_FP)
+dl_precision <- dl_safe_divide(dl_TP, dl_TP + dl_FP)
+dl_f1 <- dl_safe_divide(
+  2 * dl_precision * dl_sensitivity,
+  dl_precision + dl_sensitivity
 )
 
-gb_metrics <- data.frame(
-  Model = "Gradient Boosting (XGBoost)",
-  Accuracy = gb_accuracy,
-  Sensitivity = gb_sensitivity,
-  Specificity = gb_specificity,
-  Precision = gb_precision,
-  F1_Score = gb_f1
+dl_metrics <- data.frame(
+  Model = "Deep Learning Neural Network",
+  Accuracy = dl_accuracy,
+  Sensitivity = dl_sensitivity,
+  Specificity = dl_specificity,
+  Precision = dl_precision,
+  F1_Score = dl_f1
 )
 
+dl_metrics
 
-gb_metrics
+# Creating Confusion Matrix
+# Ensure both factors use the same class order
+dl_results$Actual <- factor(dl_results$Actual, levels = c("A", "C"))
+dl_results$Predicted <- factor(dl_results$Predicted, levels = c("A", "C"))
 
-# Gini Plot
-# ROC curve and Gini coefficient
-roc_gb <- pROC::roc(
-  response = gb_test$policy_status,
-  predictor = gb_prob,
-  levels = c("A", "C"),
-  direction = "<",
-  quiet = TRUE
+# Rows are actual outcomes; columns are predicted outcomes
+table(
+  Actual = dl_results$Actual,
+  Predicted = dl_results$Predicted
 )
 
-gb_auc  <- as.numeric(pROC::auc(roc_gb))
-gb_gini <- 2 * gb_auc - 1
-
-# Plot ROC curve
-plot(
-  roc_gb,
-  col = "steelblue",
-  lwd = 2,
-  main = sprintf("Gradient Boosting ROC Curve (Gini = %.3f)", gb_gini)
+# Confusion matrix and classification metrics
+caret::confusionMatrix(
+  data = dl_results$Predicted,
+  reference = dl_results$Actual,
+  positive = "C"
 )
-abline(a = 0, b = 1, lty = 2, col = "gray")
-
-cat("Test AUC:", round(gb_auc, 4), "\n")
-cat("Test Gini:", round(gb_gini, 4), "\n")
 ```
-<!-- The Gradient Boosting model achieved 90.57% accuracy and 99.95% specificity, showing that it was very effective at identifying active policies. However, its sensitivity was only 0.43%, meaning it detected very few actual cancellations. Its precision was 49.34%, with an F1-score of 0.85%. The ROC curve produced a test AUC of 0.6797 and a Gini coefficient of 0.3594, indicating a moderate ability to distinguish between active and cancelled policies. Overall, despite its high accuracy, the model has limited ability to identify policy cancellations. -->
-
+<!-- The Deep Learning Neural Network achieved an accuracy of 72.21%, with a sensitivity of 47.95%, meaning it detected nearly half of the cancelled policies. Its specificity was 74.73%, so it correctly identified about three quarters of active policies. However, its precision was 16.50%, indicating that many policies predicted as cancelled were actually active. The F1-score of 24.55% reflects this trade-off: the model detects more cancellations than some alternatives, but its cancellation predictions are often incorrect. -->
 
 
 # Comparison between Models
@@ -2177,7 +2047,7 @@ model_comparison <- bind_rows(
   rf_metrics,
   xgb_metrics,
   svm_metrics,
-  gb_metrics
+  dl_metrics
 ) %>%
   arrange(desc(F1_Score))
 
@@ -2237,7 +2107,7 @@ roc_data <- bind_rows(
   tibble(Model = "Random Forest", Truth = rf_results$Actual, Score = rf_results$Probability_C),
   tibble(Model = "XGBoost", Truth = xgb_results$Actual, Score = xgb_results$Probability_C),
   tibble(Model = "SVM", Truth = svm_test$policy_status, Score = svm_prob),
-  tibble(Model = "Gradient Boosting", Truth = gb_test$policy_status, Score = gb_prob)
+  tibble(Model = "Deep Learning", Truth = dl_results$Actual, Score = dl_results$Probability_C)
 )
 
 # Calculate ROC curves and AUC
@@ -2294,8 +2164,8 @@ probability_data <- bind_rows(
              Probability_C = rf_results$Probability_C),
   data.frame(Model = "XGBoost",
              Probability_C = xgb_results$Probability_C),
-  data.frame(Model = "Gradient Boosting",
-             Probability_C = gb_results$Probability_C)
+  data.frame(Model = "Deep Learning",
+             Probability_C = dl_results$Probability_C)
 ) %>%
   filter(!is.na(Probability_C))
 
@@ -2314,10 +2184,10 @@ p
 #ggsave("prob_curve.png", p, width = 10, height = 7, units = "in", dpi = 300)
 
 ```
-<!-- The model comparison shows that accuracy alone does not capture how well the models identify cancelled policies. Regularized QDA performs best on the cancellation-focused metrics, with the highest sensitivity (21.5%) and F1-score (19.8%). However, its accuracy (83.6%), specificity (90.0%) and precision (18.4%) are lower than those of several other models, and it still misses most cancellations. The other models achieve higher accuracy, around 89.5%–90.6%, but have very low sensitivity. Therefore, Regularized QDA is the strongest candidate when cancellation detection is the priority, although its performance remains limited and should be improved before practical use. -->
+<!-- The comparison shows that accuracy alone does not reflect how well the models detect cancellations. The Deep Learning Neural Network achieved the highest sensitivity (48.0%) and F1-score (24.6%), detecting more cancelled policies than the other models. However, its accuracy (72.2%), specificity (74.7%) and precision (16.5%) were relatively low, so many of its cancellation predictions were false alarms. Regularized QDA ranked second on sensitivity (21.6%) and F1-score (19.8%), with higher accuracy (83.6%) and specificity (90.0%). The remaining models had higher accuracy, around 89.5%–90.6%, but very low sensitivity and therefore missed most cancellations. At the reported classification threshold, the neural network performed best when cancellation detection was the priority, though its false positives remain a substantial limitation. -->
 
 # Summary
-<!-- This project aims to predict motor insurance policy cancellations using historical insurance portfolio data. Exploratory data analysis was conducted to examine relationships between policy status and customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. Regularized QDA achieved the highest sensitivity (21.5%) and F1-score (19.8%), making it the strongest candidate for cancellation detection among the models tested. However, its accuracy (83.6%), specificity (90.0%) and precision (18.4%) were lower, and it still missed most cancellations. Further threshold tuning and evaluation are needed before relying on the model for cancellation-risk predictions. -->
+<!-- This project aimed to predict motor insurance policy cancellations using historical insurance portfolio data. Exploratory data analysis examined how policy status relates to customer, vehicle and policy characteristics. Eight classification models were developed and compared using accuracy, sensitivity, specificity, precision and F1-score. Regularized QDA was selected as a more conservative option, achieving 83.6% accuracy and 90.0% specificity while detecting 21.6% of cancellations. Its precision was 18.4% and F1-score was 19.8%, so it still missed many cancellations and produced false alarms. Although the deep learning model detected more cancellations, its lower accuracy and specificity made QDA a more balanced choice for this project. Further threshold tuning and evaluation would be needed before using QDA for cancellation-risk predictions. -->
 
 ## Predicting future policy statuses
 ```{r}
