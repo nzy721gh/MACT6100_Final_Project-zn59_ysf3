@@ -1906,6 +1906,70 @@ print(svm_metrics)
 
 # Model 8 Deep Learning Model
 ```{r}
+dl_predictors <- c(
+  "policy_type", "business_type", "payment_frequency",
+  "bonus_score", "driver_age", "vehicle_age", "fuel_type",
+  "vehicle_value", "seats", "power_to_weight_ratio",
+  "vehicle_brand", "municipality_type", "circulation_area"
+)
+
+# Use the same predictors and train/test split as the other models
+dl_train <- train_data %>%
+  dplyr::select(policy_status, all_of(dl_predictors)) %>%
+  filter(policy_status %in% c("A", "C")) %>%
+  mutate(policy_status = factor(policy_status, levels = c("A", "C")))
+
+dl_test <- test_data %>%
+  dplyr::select(policy_status, all_of(dl_predictors)) %>%
+  filter(policy_status %in% c("A", "C")) %>%
+  mutate(policy_status = factor(policy_status, levels = c("A", "C")))
+
+# Prepare predictors: impute missing values, handle unseen categories,
+# convert categories to indicator columns, and scale numeric variables
+dl_recipe <- recipes::recipe(policy_status ~ ., data = dl_train) %>%
+  recipes::step_unknown(
+    recipes::all_nominal_predictors(),
+    new_level = "(Missing)"
+  ) %>%
+  recipes::step_novel(
+    recipes::all_nominal_predictors(),
+    new_level = "(New)"
+  ) %>%
+  recipes::step_impute_median(recipes::all_numeric_predictors()) %>%
+  recipes::step_dummy(
+    recipes::all_nominal_predictors(),
+    one_hot = TRUE
+  ) %>%
+  recipes::step_zv(recipes::all_predictors()) %>%
+  recipes::step_normalize(recipes::all_numeric_predictors())
+
+dl_recipe_prep <- recipes::prep(dl_recipe, training = dl_train)
+
+dl_train_baked <- recipes::bake(dl_recipe_prep, new_data = dl_train)
+dl_test_baked  <- recipes::bake(dl_recipe_prep, new_data = dl_test)
+
+# Convert prepared predictors and outcome to numeric matrices
+dl_x_train <- dl_train_baked %>%
+  dplyr::select(-policy_status) %>%
+  as.matrix()
+
+dl_x_test <- dl_test_baked %>%
+  dplyr::select(-policy_status) %>%
+  as.matrix()
+
+# The model predicts the probability of cancellation (C)
+dl_y_train <- as.integer(dl_train_baked$policy_status == "C")
+
+# Give cancellations more weight during training because they are less common
+dl_class_counts <- table(factor(dl_y_train, levels = c(0, 1)))
+
+dl_class_weights <- c(
+  "0" = sum(dl_class_counts) / (2 * dl_class_counts["0"]),
+  "1" = sum(dl_class_counts) / (2 * dl_class_counts["1"])
+)
+```
+
+```{r}
 set.seed(seed)
 # Prepare network data
 dl_nn_train <- data.frame(
@@ -2191,162 +2255,114 @@ p
 
 ## Predicting future policy statuses
 ```{r}
-## Predicting 2025 Policy Status Using Regularized QDA
+# Prepare 2024 records to predict 2025
+dl_2025_data <- insurance %>%
+  dplyr::filter(year == 2024) %>%
+  dplyr::select(
+    insured_id,
+    dplyr::all_of(dl_predictors)
+  )
 
-qda_predictors <- c(
-  "policy_type", "business_type", "payment_frequency",
-  "bonus_score", "driver_age", "vehicle_age",
-  "fuel_type", "vehicle_value", "seats",
-  "power_to_weight_ratio", "vehicle_brand",
-  "municipality_type", "circulation_area","bonus_score"
+# Apply the fitted preprocessing recipe to 2025 data
+dl_2025_baked <- recipes::bake(
+  dl_recipe_prep,
+  new_data = dl_2025_data %>%
+    dplyr::select(-insured_id)
 )
 
-qda_numeric_vars <- c(
-   "driver_age", "vehicle_age",
-  "vehicle_value", "seats", "power_to_weight_ratio"
+# Convert predictors into a numeric matrix
+dl_x_2025 <- dl_2025_baked %>%
+  as.matrix()
+
+# Prepare prediction data
+dl_nn_2025 <- as.data.frame(dl_x_2025)
+
+# Ensure predictor columns match the trained neural network
+dl_model_predictors <- names(dl_nn_train)[-1]
+
+dl_missing_columns <- setdiff(
+  dl_model_predictors,
+  names(dl_nn_2025)
 )
 
-qda_categorical_vars <- setdiff(qda_predictors, qda_numeric_vars)
+dl_extra_columns <- setdiff(
+  names(dl_nn_2025),
+  dl_model_predictors
+)
 
-# Check that 2024 data is available
-if (!any(insurance$year == 2024, na.rm = TRUE)) {
-  stop("2024 records are required to predict 2025.")
+if (length(dl_missing_columns) > 0) {
+  stop(
+    paste(
+      "Missing prediction columns:",
+      paste(dl_missing_columns, collapse = ", ")
+    )
+  )
 }
 
-# Create training pairs: predictors from year t, status from year t + 1
-qda_future_train <- insurance %>%
-  arrange(insured_id, year) %>%
-  group_by(insured_id) %>%
-  mutate(
-    next_status = lead(policy_status),
-    next_year = lead(year)
+# Remove any additional columns and arrange predictors
+dl_nn_2025 <- dl_nn_2025[
+  , dl_model_predictors,
+  drop = FALSE
+]
+
+# Check that all predictors are numeric and finite
+stopifnot(
+  identical(names(dl_nn_2025), dl_model_predictors)
+)
+
+stopifnot(
+  all(is.finite(as.matrix(dl_nn_2025)))
+)
+
+# Predict cancellation probabilities for 2025
+dl_probability_2025 <- as.numeric(
+  predict(
+    dl_model,
+    newdata = dl_nn_2025
+  )[, 1]
+)
+
+# Classify predicted policy status
+dl_2025_results <- data.frame(
+  insured_id = dl_2025_data$insured_id,
+  Predicted_Status_2025 = ifelse(
+    dl_probability_2025 >= 0.5,
+    "C",
+    "A"
+  ),
+  Cancellation_Probability = dl_probability_2025
+)
+
+# Display first 10 predictions
+head(dl_2025_results, 10)
+
+# Count predicted active and cancelled policies
+table(dl_2025_results$Predicted_Status_2025)
+
+# Calculate percentage of predicted policy statuses
+prop.table(
+  table(dl_2025_results$Predicted_Status_2025)
+) * 100
+
+# Display 10 policies with the highest cancellation probabilities
+dl_2025_results %>%
+  dplyr::arrange(
+    dplyr::desc(Cancellation_Probability)
   ) %>%
-  ungroup() %>%
-  filter(next_year == year + 1, next_year <= 2024) %>%
-  dplyr::select(all_of(qda_predictors), next_status) %>%
-  rename(policy_status = next_status) %>%
-  mutate(policy_status = trimws(as.character(policy_status))) %>%
-  filter(policy_status %in% c("A", "C"))
-
-# Prepare 2024 predictors for the 2025 forecast
-qda_2025_data <- insurance %>%
-  filter(year == 2024) %>%
-  dplyr::select(insured_id, all_of(qda_predictors))
-
-if (nrow(qda_future_train) == 0 || nrow(qda_2025_data) == 0) {
-  stop("There are not enough records to train the model or predict 2025.")
-}
-
-if (!all(c("A", "C") %in% qda_future_train$policy_status)) {
-  stop("The training data must contain both active (A) and cancelled (C) policies.")
-}
-
-# Convert numeric predictors and impute missing values using training medians
-for (v in qda_numeric_vars) {
-  qda_future_train[[v]] <- suppressWarnings(
-    as.numeric(as.character(qda_future_train[[v]]))
-  )
-  qda_2025_data[[v]] <- suppressWarnings(
-    as.numeric(as.character(qda_2025_data[[v]]))
-  )
-
-  median_value <- median(qda_future_train[[v]], na.rm = TRUE)
-
-  if (!is.finite(median_value)) {
-    stop(paste("Cannot calculate a training median for", v))
-  }
-
-  qda_future_train[[v]][is.na(qda_future_train[[v]])] <- median_value
-  qda_2025_data[[v]][is.na(qda_2025_data[[v]])] <- median_value
-}
-
-# Mark missing categorical values
-for (v in qda_categorical_vars) {
-  qda_future_train[[v]] <- as.character(qda_future_train[[v]])
-  qda_2025_data[[v]] <- as.character(qda_2025_data[[v]])
-
-  qda_future_train[[v]][is.na(qda_future_train[[v]])] <- "(Missing)"
-  qda_2025_data[[v]][is.na(qda_2025_data[[v]])] <- "(Missing)"
-}
-
-# Create shared indicator columns using reference-category coding
-n_train <- nrow(qda_future_train)
-
-qda_model_data <- bind_rows(
-  qda_future_train %>% dplyr::select(all_of(qda_predictors)),
-  qda_2025_data %>% dplyr::select(all_of(qda_predictors))
-)
-
-qda_matrix <- model.matrix(~ ., data = qda_model_data)
-qda_matrix <- qda_matrix[
-  , colnames(qda_matrix) != "(Intercept)",
-  drop = FALSE
-]
-
-qda_x_train <- qda_matrix[seq_len(n_train), , drop = FALSE]
-qda_x_2025 <- qda_matrix[
-  (n_train + 1):nrow(qda_matrix),
-  ,
-  drop = FALSE
-]
-
-# Remove columns with no variation in the training data
-qda_sd <- apply(qda_x_train, 2, sd)
-keep_columns <- is.finite(qda_sd) & qda_sd > 0
-
-qda_x_train <- qda_x_train[, keep_columns, drop = FALSE]
-qda_x_2025 <- qda_x_2025[, keep_columns, drop = FALSE]
-
-if (ncol(qda_x_train) == 0) {
-  stop("No usable predictor columns remain for QDA.")
-}
-
-# Standardize using training data only
-qda_centers <- colMeans(qda_x_train)
-qda_scales <- apply(qda_x_train, 2, sd)
-
-qda_x_train <- scale(
-  qda_x_train,
-  center = qda_centers,
-  scale = qda_scales
-)
-
-qda_x_2025 <- scale(
-  qda_x_2025,
-  center = qda_centers,
-  scale = qda_scales
-)
-
-# Fit regularized QDA
-qda_group <- factor(qda_future_train$policy_status, levels = c("A", "C"))
-
-qda_2025_model <- klaR::rda(
-  x = qda_x_train,
-  grouping = qda_group,
-  gamma = 0.1,
-  lambda = 0.5
-)
-
-# Predict 2025 policy status and cancellation probabilities
-qda_2025_prediction <- predict(
-  qda_2025_model,
-  newdata = qda_x_2025
-)
-
-qda_2025_results <- data.frame(
-  insured_id = qda_2025_data$insured_id,
-  Predicted_Status_2025 = as.character(qda_2025_prediction$class),
-  Cancellation_Probability =
-    qda_2025_prediction$posterior[, "C"]
-)
-
-# Review predictions
-head(qda_2025_results)
-
-table(qda_2025_results$Predicted_Status_2025)
-
-qda_2025_results %>%
-  arrange(desc(Cancellation_Probability)) %>%
   head(10)
+
+# Summary of 2025 predictions
+dl_2025_summary <- dl_2025_results %>%
+  dplyr::group_by(Predicted_Status_2025) %>%
+  dplyr::summarise(
+    Number_of_Policies = dplyr::n(),
+    .groups = "drop"
+  ) %>%
+  dplyr::mutate(
+    Percentage = Number_of_Policies /
+      sum(Number_of_Policies) * 100
+  )
+
+dl_2025_summary
 ```
-<!-- The Regularized QDA model was used to predict 2025 policy status based on historical year-to-next-year records and 2024 policy information. It predicted 150,792 policies as active (A) and 17,341 as cancelled (C), giving an estimated cancellation rate of 10.31%. The model’s cancellation probabilities estimate the likelihood of cancellation for each policy; ranking policies by these probabilities can help prioritise retention efforts. In evaluation, Regularized QDA achieved the highest sensitivity among the tested models (21.5%), but it still missed most cancellations. The 2025 predictions should therefore be treated as estimates, and model performance should be monitored as actual outcomes become available. -->
+<!-- The deep learning model predicts that 95,642 policies (56.88%) will remain active, while 72,491 policies (43.12%) will be cancelled in 2025. The cancellation probabilities for the ten highest-risk policies are all approximately 0.73, indicating a relatively high predicted risk of cancellation. Overall, the model forecasts a substantial proportion of cancellations in the 2025 portfolio. -->
