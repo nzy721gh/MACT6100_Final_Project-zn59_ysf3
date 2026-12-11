@@ -190,7 +190,7 @@ insurance_corr <- insurance %>%
 categorical_vars <- c(
   "policy_type", "business_type", "payment_frequency",
   "fuel_type", "vehicle_brand", "municipality_type",
-  "circulation_area", "claim_flag"
+  "circulation_area", "claim_flag", "bonus_score"
 )
 
 cramers_v <- function(variable) {
@@ -225,7 +225,6 @@ sort(categorical_associations, decreasing = TRUE)
 ```{r}
 numeric_vars <- c(
   "year",
-  "bonus_score",
   "driver_age",
   "vehicle_age",
   "vehicle_value",
